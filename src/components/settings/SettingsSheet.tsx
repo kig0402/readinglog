@@ -244,7 +244,6 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       open={open}
       onClose={onClose}
       title="설정"
-      subtitle={`Firebase(${getFirebaseProjectId()}) · API 키 · 테마 · JSON 백업`}
       maxHeightClass="max-h-[92vh]"
     >
       <div className="space-y-5">
@@ -392,8 +391,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 <div className="flex items-center gap-2 min-w-0">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-stone-900 dark:text-zinc-100 truncate">
-                      예스24 Open API
+                    <p className="text-xs font-bold text-stone-900 dark:text-zinc-100 whitespace-nowrap">
+                      예스24 API
                     </p>
                     <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                       등록완료
@@ -486,8 +485,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 <div className="flex items-center gap-2 min-w-0">
                   <CheckCircle2 className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-stone-900 dark:text-zinc-100 truncate">
-                      Gemini API (토론 · OCR)
+                    <p className="text-xs font-bold text-stone-900 dark:text-zinc-100 whitespace-nowrap">
+                      Gemini API
                     </p>
                     <p className="text-[11px] font-semibold text-violet-700 dark:text-violet-400">
                       등록완료

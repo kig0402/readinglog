@@ -27,6 +27,45 @@ export default function App() {
   const [addBookOpen, setAddBookOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<string>('');
+  const [isInputFocused, setIsInputFocused] = useState(false);
+  const [calendarTodaySignal, setCalendarTodaySignal] = useState(0);
+
+  useEffect(() => {
+    const isTextField = (el: EventTarget | null) => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      if (tag === 'TEXTAREA') return true;
+      if (tag === 'INPUT') {
+        const type = (el as HTMLInputElement).type;
+        return !['checkbox', 'radio', 'button', 'submit', 'file', 'date'].includes(type);
+      }
+      return el.isContentEditable;
+    };
+
+    let blurTimer: number | null = null;
+    const onFocusIn = (e: FocusEvent) => {
+      if (blurTimer) {
+        window.clearTimeout(blurTimer);
+        blurTimer = null;
+      }
+      if (isTextField(e.target)) {
+        setIsInputFocused(true);
+      }
+    };
+    const onFocusOut = () => {
+      blurTimer = window.setTimeout(() => {
+        setIsInputFocused(isTextField(document.activeElement));
+      }, 120);
+    };
+
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    return () => {
+      if (blurTimer) window.clearTimeout(blurTimer);
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    };
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -163,7 +202,11 @@ export default function App() {
               />
             )}
             {activeTab === 'calendar' && (
-              <CalendarTab books={store.books} onSelectBook={openBook} />
+              <CalendarTab
+                books={store.books}
+                onSelectBook={openBook}
+                jumpToTodaySignal={calendarTodaySignal}
+              />
             )}
             {activeTab === 'archive' && (
               <ArchiveTab
@@ -175,43 +218,51 @@ export default function App() {
             )}
           </main>
 
-          {/* Bottom 3-Tab Navigation (Galaxy S25 one-hand optimized) */}
-          <nav className="fixed bottom-0 inset-x-0 z-30 bg-[#FAF8F4]/95 dark:bg-[#16191E]/95 backdrop-blur-lg border-t border-stone-200/80 dark:border-zinc-800/90 pb-safe">
-            <div className="max-w-lg mx-auto grid grid-cols-3 h-16 px-2">
-              {(
-                [
-                  ['reading', '독서중', BookOpen],
-                  ['calendar', '캘린더', CalendarDays],
-                  ['archive', '보관함', Archive],
-                ] as Array<[MainTab, string, typeof BookOpen]>
-              ).map(([tab, label, Icon]) => {
-                const isActive = activeTab === tab;
-                return (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => setActiveTab(tab)}
-                    className={`flex flex-col items-center justify-center gap-1 rounded-2xl transition active:scale-95 ${
-                      isActive
-                        ? 'text-brand-600 dark:text-emerald-400'
-                        : 'text-stone-400 dark:text-zinc-500'
-                    }`}
-                  >
-                    <div
-                      className={`px-4 py-1 rounded-full transition ${
-                        isActive ? 'bg-brand-50 dark:bg-emerald-950/60' : ''
+          {/* Bottom 3-Tab Navigation (hidden automatically when typing / keyboard is open) */}
+          {!isInputFocused && (
+            <nav className="fixed bottom-0 inset-x-0 z-30 bg-[#FAF8F4]/95 dark:bg-[#16191E]/95 backdrop-blur-lg border-t border-stone-200/80 dark:border-zinc-800/90 pb-safe">
+              <div className="max-w-lg mx-auto grid grid-cols-3 h-16 px-2">
+                {(
+                  [
+                    ['reading', '독서중', BookOpen],
+                    ['calendar', '캘린더', CalendarDays],
+                    ['archive', '보관함', Archive],
+                  ] as Array<[MainTab, string, typeof BookOpen]>
+                ).map(([tab, label, Icon]) => {
+                  const isActive = activeTab === tab;
+                  return (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => {
+                        if (tab === 'calendar' && activeTab === 'calendar') {
+                          setCalendarTodaySignal((n) => n + 1);
+                        } else {
+                          setActiveTab(tab);
+                        }
+                      }}
+                      className={`flex flex-col items-center justify-center gap-1 rounded-2xl transition active:scale-95 ${
+                        isActive
+                          ? 'text-brand-600 dark:text-emerald-400'
+                          : 'text-stone-400 dark:text-zinc-500'
                       }`}
                     >
-                      <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
-                    </div>
-                    <span className={`text-[11px] ${isActive ? 'font-extrabold' : 'font-medium'}`}>
-                      {label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </nav>
+                      <div
+                        className={`px-4 py-1 rounded-full transition ${
+                          isActive ? 'bg-brand-50 dark:bg-emerald-950/60' : ''
+                        }`}
+                      >
+                        <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
+                      </div>
+                      <span className={`text-[11px] ${isActive ? 'font-extrabold' : 'font-medium'}`}>
+                        {label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </nav>
+          )}
         </div>
       )}
 

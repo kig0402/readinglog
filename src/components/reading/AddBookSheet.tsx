@@ -292,7 +292,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
       subtitle={
         step === 'confirm'
           ? '문학/비문학 템플릿을 선택하고 독서를 시작하세요'
-          : '예스24 또는 Google Books(키 불필요)로 검색하거나 직접 입력하세요'
+          : '예스24 또는 Google Books로 검색하거나 직접 입력하세요'
       }
       maxHeightClass="max-h-[92vh]"
     >
@@ -337,13 +337,13 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                 setSearchSource('yes24');
                 setSearchError('');
               }}
-              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition ${
+              className={`flex-1 py-2.5 px-3 rounded-xl text-sm font-bold border transition whitespace-nowrap ${
                 searchSource === 'yes24'
                   ? 'bg-sky-50 dark:bg-sky-950/50 border-sky-500 text-sky-800 dark:text-sky-300'
                   : 'bg-white dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-500 dark:text-zinc-400'
               }`}
             >
-              예스24 (목차·국내도서)
+              예스24
             </button>
             <button
               type="button"
@@ -351,13 +351,13 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                 setSearchSource('google');
                 setSearchError('');
               }}
-              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition ${
+              className={`flex-1 py-2.5 px-3 rounded-xl text-sm font-bold border transition whitespace-nowrap ${
                 searchSource === 'google'
                   ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-800 dark:text-emerald-300'
                   : 'bg-white dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-500 dark:text-zinc-400'
               }`}
             >
-              Google Books (키 불필요)
+              Google Books
             </button>
           </div>
 

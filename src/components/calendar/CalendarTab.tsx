@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   ChevronLeft,
@@ -22,6 +22,7 @@ import { StarRatingBadge } from '../common/StarRating';
 interface CalendarTabProps {
   books: ReadingBook[];
   onSelectBook: (bookId: string) => void;
+  jumpToTodaySignal?: number;
 }
 
 type StatusFilter = 'all' | 'completed' | 'dropped';
@@ -93,12 +94,28 @@ function buildMonthWeeks(year: number, month: number): CalendarCell[][] {
   return weeks;
 }
 
-export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook }) => {
+export const CalendarTab: React.FC<CalendarTabProps> = ({
+  books,
+  onSelectBook,
+  jumpToTodaySignal = 0,
+}) => {
   const now = new Date();
   const [viewMode, setViewMode] = useState<ViewMode>('calendar');
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth()); // 0-indexed
   const [selectedDate, setSelectedDate] = useState<string>(todayDateKey());
+
+  useEffect(() => {
+    if (jumpToTodaySignal === 0) return;
+    const t = new Date();
+    setViewMode('calendar');
+    setIsAnimating(false);
+    setSnapTarget('center');
+    setDragPx(0);
+    setYear(t.getFullYear());
+    setMonth(t.getMonth());
+    setSelectedDate(todayDateKey());
+  }, [jumpToTodaySignal]);
 
   // 3-panel smooth swipe state
   const pagerRef = useRef<HTMLDivElement | null>(null);

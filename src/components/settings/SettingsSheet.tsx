@@ -732,6 +732,29 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             </div>
           )}
         </section>
+
+        {/* 5. App Refresh (Cache-busting reload for instant updates) */}
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">앱 새로고침</h3>
+            <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5">
+              최신 화면과 기능을 즉시 다시 불러옵니다.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onToast('최신 버전으로 새로고침 중…');
+              const url = new URL(window.location.href);
+              url.searchParams.set('r', String(Date.now()));
+              window.location.replace(url.toString());
+            }}
+            className="shrink-0 px-3.5 py-2.5 rounded-xl bg-brand-50 dark:bg-emerald-950/60 text-brand-700 dark:text-emerald-300 border border-brand-200/80 dark:border-emerald-900 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            새로고침
+          </button>
+        </section>
       </div>
     </BottomSheet>
   );

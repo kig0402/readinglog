@@ -152,15 +152,30 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
     [prevYM, year, month, nextYM]
   );
 
-  // Compute booksByDate across the full 3-month window (prev ~ next) so side panels show dots seamlessly during swipe!
-  const booksByDate = useMemo(() => {
+  // Compute booksByDate with span metadata across the 3-month window for seamless connected horizontal bars
+  const { booksByDate, spansByDate } = useMemo(() => {
     const map = new Map<string, ReadingBook[]>();
+    const spanMap = new Map<
+      string,
+      Array<{
+        book: ReadingBook;
+        isStart: boolean;
+        isEnd: boolean;
+      }>
+    >();
+
     const windowStartDate = new Date(prevYM.year, prevYM.month, 1);
     const windowEndDate = new Date(nextYM.year, nextYM.month + 1, 0);
     const windowStart = formatDateKey(windowStartDate);
     const windowEnd = formatDateKey(windowEndDate);
 
-    for (const b of filteredBooks) {
+    // Sort deterministically so parallel books stay on the same horizontal bar track across consecutive days
+    const orderedBooks = [...filteredBooks].sort((a, b) => {
+      if (a.startDate !== b.startDate) return (a.startDate || '').localeCompare(b.startDate || '');
+      return a.id.localeCompare(b.id);
+    });
+
+    for (const b of orderedBooks) {
       const s = b.startDate || windowStart;
       const e =
         b.status === 'completed'
@@ -200,10 +215,19 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
         const list = map.get(key) || [];
         list.push(b);
         map.set(key, list);
+
+        const sList = spanMap.get(key) || [];
+        sList.push({
+          book: b,
+          isStart: key === rangeStart,
+          isEnd: key === rangeEnd,
+        });
+        spanMap.set(key, sList);
+
         cur.setDate(cur.getDate() + 1);
       }
     }
-    return map;
+    return { booksByDate: map, spansByDate: spanMap };
   }, [filteredBooks, prevYM, nextYM]);
 
   const selectedDayBooks = useMemo(() => {
@@ -655,58 +679,70 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
                   <div key={panel.key} className="w-1/3 shrink-0 grid grid-cols-7 gap-y-1">
                     {panel.cells.map((cell, idx) => {
                       if (!cell.dateKey || cell.dayNum == null) {
-                        return <div key={`empty-${panel.key}-${idx}`} className="h-12" />;
+                        return <div key={`empty-${panel.key}-${idx}`} className="h-[54px]" />;
                       }
-                      const dayBooks = booksByDate.get(cell.dateKey) || [];
+                      const daySpans = spansByDate.get(cell.dateKey) || [];
+                      const visibleSpans = daySpans.slice(0, 3);
+                      const extraCount = daySpans.length - visibleSpans.length;
                       const isSelected = selectedDate === cell.dateKey;
                       const isToday = todayDateKey() === cell.dateKey;
-                      const hasCompleted = dayBooks.some((b) => b.status === 'completed');
-                      const hasDropped = dayBooks.some((b) => b.status === 'dropped');
-                      const hasReading = dayBooks.some((b) => b.status === 'reading');
-                      const endedHere = dayBooks.some(
-                        (b) =>
-                          (b.status === 'completed' && b.endDate === cell.dateKey) ||
-                          (b.status === 'dropped' && b.droppedDate === cell.dateKey)
-                      );
+                      const colIdx = idx % 7;
 
                       return (
                         <button
                           key={cell.dateKey}
                           type="button"
                           onClick={() => setSelectedDate(cell.dateKey!)}
-                          className={`h-12 rounded-xl flex flex-col items-center justify-between py-1.5 transition ${
+                          className={`h-[54px] flex flex-col items-stretch justify-start pt-1.5 pb-1 transition relative ${
                             isSelected
-                              ? 'bg-brand-600 text-white shadow-sm'
+                              ? 'bg-brand-600 text-white rounded-xl shadow-sm z-10'
                               : isToday
-                                ? 'bg-brand-50 dark:bg-emerald-950/50 text-brand-700 dark:text-emerald-300 font-bold'
-                                : 'hover:bg-stone-100 dark:hover:bg-zinc-800/70 text-stone-800 dark:text-zinc-200'
+                                ? 'bg-brand-50 dark:bg-emerald-950/50 text-brand-700 dark:text-emerald-300 font-bold rounded-xl'
+                                : 'hover:bg-stone-100 dark:hover:bg-zinc-800/70 text-stone-800 dark:text-zinc-200 rounded-xl'
                           }`}
                         >
-                          <span className="text-xs font-semibold tabular-nums leading-none">
+                          <span className="text-xs font-semibold tabular-nums leading-none text-center">
                             {cell.dayNum}
                           </span>
 
-                          <div className="flex items-center gap-0.5 min-h-[8px]">
-                            {hasCompleted && (
+                          {/* Connected horizontal reading span bars */}
+                          <div className="mt-1.5 flex flex-col gap-[2.5px] w-full">
+                            {visibleSpans.map(({ book, isStart, isEnd }) => {
+                              const roundLeft = isStart || colIdx === 0;
+                              const roundRight = isEnd || colIdx === 6;
+
+                              const barColor =
+                                book.status === 'completed'
+                                  ? isSelected
+                                    ? 'bg-emerald-200'
+                                    : 'bg-emerald-500'
+                                  : book.status === 'dropped'
+                                    ? isSelected
+                                      ? 'bg-amber-200'
+                                      : 'bg-amber-500'
+                                    : isSelected
+                                      ? 'bg-sky-200'
+                                      : 'bg-sky-400';
+
+                              return (
+                                <div
+                                  key={book.id}
+                                  className={`h-[5px] ${barColor} ${
+                                    isStart ? 'ml-1.5' : ''
+                                  } ${isEnd ? 'mr-1.5' : ''} ${
+                                    roundLeft ? 'rounded-l-full' : ''
+                                  } ${roundRight ? 'rounded-r-full' : ''}`}
+                                />
+                              );
+                            })}
+                            {extraCount > 0 && (
                               <span
-                                className={`rounded-full ${
-                                  endedHere ? 'w-2 h-2 ring-1 ring-white/80' : 'w-1.5 h-1.5'
-                                } ${isSelected ? 'bg-emerald-200' : 'bg-emerald-500'}`}
-                              />
-                            )}
-                            {hasDropped && (
-                              <span
-                                className={`rounded-full ${
-                                  endedHere ? 'w-2 h-2 ring-1 ring-white/80' : 'w-1.5 h-1.5'
-                                } ${isSelected ? 'bg-amber-200' : 'bg-amber-500'}`}
-                              />
-                            )}
-                            {hasReading && (
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full ${
-                                  isSelected ? 'bg-sky-200' : 'bg-sky-400'
+                                className={`text-[8px] leading-none text-center font-bold ${
+                                  isSelected ? 'text-white/85' : 'text-stone-400 dark:text-zinc-500'
                                 }`}
-                              />
+                              >
+                                +{extraCount}
+                              </span>
                             )}
                           </div>
                         </button>
@@ -719,14 +755,14 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
 
             {/* Legend */}
             <div className="mt-3 pt-2.5 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-center gap-4 text-[11px] text-stone-500 dark:text-zinc-400">
-              <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" /> 완독 기간
+              <span className="flex items-center gap-1.5">
+                <span className="w-4 h-1.5 rounded-full bg-emerald-500" /> 완독 기간
               </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-amber-500" /> 중도포기 기간
+              <span className="flex items-center gap-1.5">
+                <span className="w-4 h-1.5 rounded-full bg-amber-500" /> 중도포기 기간
               </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-sky-400" /> 독서중
+              <span className="flex items-center gap-1.5">
+                <span className="w-4 h-1.5 rounded-full bg-sky-400" /> 독서중
               </span>
             </div>
           </div>

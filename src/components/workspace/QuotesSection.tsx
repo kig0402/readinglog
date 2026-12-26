@@ -58,15 +58,15 @@ export const QuotesSection: React.FC<QuotesSectionProps> = ({ quotes, onChange }
             type="text"
             value={page}
             onChange={(e) => setPage(e.target.value)}
-            placeholder="페이지 (예: 84)"
-            className="w-28 px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-xs"
+            placeholder="페이지 (p.)"
+            className="w-24 shrink-0 px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-xs"
           />
           <input
             type="text"
             value={memo}
             onChange={(e) => setMemo(e.target.value)}
             placeholder="짧은 메모 (선택)"
-            className="flex-1 px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-xs"
+            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-xs"
           />
           <button
             type="submit"

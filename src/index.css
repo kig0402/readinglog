@@ -23,6 +23,12 @@ body {
   touch-action: manipulation;
 }
 
+input,
+textarea,
+select {
+  min-width: 0;
+}
+
 /* Custom subtle scrollbars */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

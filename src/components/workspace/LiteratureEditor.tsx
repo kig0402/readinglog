@@ -108,28 +108,29 @@ export const LiteratureEditor: React.FC<LiteratureEditorProps> = ({
           </div>
 
           <form onSubmit={handleAddCharacter} className="space-y-2">
+            <input
+              type="text"
+              value={charName}
+              onChange={(e) => setCharName(e.target.value)}
+              placeholder="인물 이름"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+            />
             <div className="flex gap-2">
-              <input
-                type="text"
-                value={charName}
-                onChange={(e) => setCharName(e.target.value)}
-                placeholder="인물 이름"
-                className="w-32 px-3 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
               <input
                 type="text"
                 value={charRole}
                 onChange={(e) => setCharRole(e.target.value)}
                 placeholder="특징 / 관계 / 역할"
-                className="flex-1 px-3 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
               <button
                 type="submit"
                 disabled={!charName.trim()}
-                className="px-3 py-2.5 rounded-xl bg-brand-600 disabled:opacity-40 text-white text-xs font-bold shrink-0 active:scale-95 transition"
+                className="px-3.5 py-2.5 rounded-xl bg-brand-600 disabled:opacity-40 text-white text-xs font-bold shrink-0 flex items-center gap-1 active:scale-95 transition"
                 aria-label="등장인물 추가"
               >
                 <Plus className="w-4 h-4" />
+                추가
               </button>
             </div>
           </form>
@@ -237,28 +238,29 @@ export const LiteratureEditor: React.FC<LiteratureEditorProps> = ({
           </div>
 
           <form onSubmit={handleAddEvent} className="space-y-2">
+            <input
+              type="text"
+              value={evSummary}
+              onChange={(e) => setEvSummary(e.target.value)}
+              placeholder="중요한 사건 요점을 간결하게 기록"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+            />
             <div className="flex gap-2">
               <input
                 type="text"
                 value={evLocation}
                 onChange={(e) => setEvLocation(e.target.value)}
-                placeholder="p.45 / 2장"
-                className="w-28 px-3 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
-              <input
-                type="text"
-                value={evSummary}
-                onChange={(e) => setEvSummary(e.target.value)}
-                placeholder="중요한 사건 요점을 간결하게 기록"
-                className="flex-1 px-3 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                placeholder="페이지 / 장 (예: p.45, 2장)"
+                className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
               <button
                 type="submit"
                 disabled={!evSummary.trim()}
-                className="px-3 py-2.5 rounded-xl bg-sky-600 disabled:opacity-40 text-white text-xs font-bold shrink-0 active:scale-95 transition"
+                className="px-3.5 py-2.5 rounded-xl bg-sky-600 disabled:opacity-40 text-white text-xs font-bold shrink-0 flex items-center gap-1 active:scale-95 transition"
                 aria-label="사건 추가"
               >
                 <Plus className="w-4 h-4" />
+                추가
               </button>
             </div>
           </form>

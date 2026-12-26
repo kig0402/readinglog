@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   ChevronLeft,
@@ -28,6 +28,29 @@ type StatusFilter = 'all' | 'completed' | 'dropped';
 type ViewMode = 'calendar' | 'list';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+const SWIPE_ANIM_MS = 250;
+
+function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
+  const d = new Date(year, month + delta, 1);
+  return { year: d.getFullYear(), month: d.getMonth() };
+}
+
+function buildMonthCells(year: number, month: number) {
+  const firstDay = new Date(year, month, 1);
+  const startWeekday = firstDay.getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const cells: Array<{ dateKey: string | null; dayNum: number | null }> = [];
+  for (let i = 0; i < startWeekday; i++) {
+    cells.push({ dateKey: null, dayNum: null });
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push({
+      dateKey: formatDateKey(new Date(year, month, d)),
+      dayNum: d,
+    });
+  }
+  return cells;
+}
 
 export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook }) => {
   const now = new Date();
@@ -36,6 +59,26 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
   const [month, setMonth] = useState(now.getMonth()); // 0-indexed
   const [selectedDate, setSelectedDate] = useState<string>(todayDateKey());
 
+  // 3-panel smooth swipe state
+  const pagerRef = useRef<HTMLDivElement | null>(null);
+  const [dragPx, setDragPx] = useState(0);
+  const [snapTarget, setSnapTarget] = useState<'center' | 'prev' | 'next'>('center');
+  const [isAnimating, setIsAnimating] = useState(false);
+  const switchingRef = useRef(false);
+  const touchRef = useRef<{
+    startX: number;
+    startY: number;
+    startTime: number;
+    axis: 'none' | 'x' | 'y';
+    lastDx: number;
+  }>({
+    startX: 0,
+    startY: 0,
+    startTime: 0,
+    axis: 'none',
+    lastDx: 0,
+  });
+
   // Filters
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [genreFilter, setGenreFilter] = useState<string>('all');
@@ -43,7 +86,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
   const [titleQuery, setTitleQuery] = useState<string>('');
   const [showFilters, setShowFilters] = useState(false);
 
-  // Top 3 Mini Statistics (Strictly separated!)
+  // Top 3 Mini Statistics (Strictly separated)
   const stats = useMemo(() => {
     const curY = String(now.getFullYear());
     const curYM = `${curY}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -81,7 +124,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
     [books]
   );
 
-  // Filtered books (completed + dropped + reading when status=all)
+  // Filtered books
   const filteredBooks = useMemo(() => {
     const q = titleQuery.trim().toLowerCase();
     return books.filter((b) => {
@@ -96,31 +139,29 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
     });
   }, [books, statusFilter, genreFilter, authorFilter, titleQuery]);
 
-  // Calendar grid days
-  const calendarDays = useMemo(() => {
-    const firstDay = new Date(year, month, 1);
-    const startWeekday = firstDay.getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const cells: Array<{ dateKey: string | null; dayNum: number | null }> = [];
-    for (let i = 0; i < startWeekday; i++) {
-      cells.push({ dateKey: null, dayNum: null });
-    }
-    for (let d = 1; d <= daysInMonth; d++) {
-      cells.push({
-        dateKey: formatDateKey(new Date(year, month, d)),
-        dayNum: d,
-      });
-    }
-    return cells;
-  }, [year, month]);
+  // 3 panels: prev, current, next month
+  const prevYM = useMemo(() => shiftMonth(year, month, -1), [year, month]);
+  const nextYM = useMemo(() => shiftMonth(year, month, 1), [year, month]);
 
+  const panelMonths = useMemo(
+    () => [
+      { key: `${prevYM.year}-${prevYM.month}`, ...prevYM, cells: buildMonthCells(prevYM.year, prevYM.month) },
+      { key: `${year}-${month}`, year, month, cells: buildMonthCells(year, month) },
+      { key: `${nextYM.year}-${nextYM.month}`, ...nextYM, cells: buildMonthCells(nextYM.year, nextYM.month) },
+    ],
+    [prevYM, year, month, nextYM]
+  );
+
+  // Compute booksByDate across the full 3-month window (prev ~ next) so side panels show dots seamlessly during swipe!
   const booksByDate = useMemo(() => {
     const map = new Map<string, ReadingBook[]>();
-    const monthStart = formatDateKey(new Date(year, month, 1));
-    const monthEnd = formatDateKey(new Date(year, month + 1, 0));
+    const windowStartDate = new Date(prevYM.year, prevYM.month, 1);
+    const windowEndDate = new Date(nextYM.year, nextYM.month + 1, 0);
+    const windowStart = formatDateKey(windowStartDate);
+    const windowEnd = formatDateKey(windowEndDate);
 
     for (const b of filteredBooks) {
-      const s = b.startDate || monthStart;
+      const s = b.startDate || windowStart;
       const e =
         b.status === 'completed'
           ? b.endDate || s
@@ -131,11 +172,11 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
       const rangeStart = s <= e ? s : e;
       const rangeEnd = s <= e ? e : s;
 
-      if (rangeEnd < monthStart || rangeStart > monthEnd) continue;
+      if (rangeEnd < windowStart || rangeStart > windowEnd) continue;
 
       const cur = new Date(
         Math.max(
-          new Date(year, month, 1).getTime(),
+          windowStartDate.getTime(),
           new Date(
             Number(rangeStart.slice(0, 4)),
             Number(rangeStart.slice(5, 7)) - 1,
@@ -145,7 +186,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
       );
       const endLimit = new Date(
         Math.min(
-          new Date(year, month + 1, 0).getTime(),
+          windowEndDate.getTime(),
           new Date(
             Number(rangeEnd.slice(0, 4)),
             Number(rangeEnd.slice(5, 7)) - 1,
@@ -163,13 +204,13 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
       }
     }
     return map;
-  }, [filteredBooks, year, month]);
+  }, [filteredBooks, prevYM, nextYM]);
 
   const selectedDayBooks = useMemo(() => {
     return booksByDate.get(selectedDate) || [];
   }, [booksByDate, selectedDate]);
 
-  // Sorted list view books (newest activity date first)
+  // Sorted list view books
   const sortedListBooks = useMemo(() => {
     return [...filteredBooks].sort((a, b) => {
       const da = getBookActivityEndDate(a);
@@ -185,23 +226,113 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
     (authorFilter !== 'all' ? 1 : 0) +
     (titleQuery.trim() ? 1 : 0);
 
-  const prevMonth = () => {
-    if (month === 0) {
-      setYear((y) => y - 1);
-      setMonth(11);
-    } else {
-      setMonth((m) => m - 1);
+  // Smooth 3-panel animated month switch
+  const animateSwitchMonth = useCallback(
+    (delta: -1 | 1) => {
+      if (switchingRef.current) return;
+      switchingRef.current = true;
+      setDragPx(0);
+      setIsAnimating(true);
+      setSnapTarget(delta > 0 ? 'next' : 'prev');
+
+      window.setTimeout(() => {
+        const next = shiftMonth(year, month, delta);
+        setIsAnimating(false);
+        setSnapTarget('center');
+        setYear(next.year);
+        setMonth(next.month);
+        switchingRef.current = false;
+      }, SWIPE_ANIM_MS);
+    },
+    [year, month]
+  );
+
+  const jumpToToday = () => {
+    const t = new Date();
+    setIsAnimating(false);
+    setSnapTarget('center');
+    setDragPx(0);
+    setYear(t.getFullYear());
+    setMonth(t.getMonth());
+    setSelectedDate(todayDateKey());
+  };
+
+  // Touch handlers for silky-smooth 3-panel swipe
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (switchingRef.current || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    touchRef.current = {
+      startX: t.clientX,
+      startY: t.clientY,
+      startTime: Date.now(),
+      axis: 'none',
+      lastDx: 0,
+    };
+    setIsAnimating(false);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (switchingRef.current || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - touchRef.current.startX;
+    const dy = t.clientY - touchRef.current.startY;
+
+    if (touchRef.current.axis === 'none') {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+        touchRef.current.axis = 'x';
+      } else {
+        touchRef.current.axis = 'y';
+        return;
+      }
+    }
+
+    if (touchRef.current.axis === 'x') {
+      const maxDrag = pagerRef.current?.clientWidth || 360;
+      const clamped = Math.max(-maxDrag, Math.min(maxDrag, dx));
+      touchRef.current.lastDx = clamped;
+      setDragPx(clamped);
     }
   };
 
-  const nextMonth = () => {
-    if (month === 11) {
-      setYear((y) => y + 1);
-      setMonth(0);
-    } else {
-      setMonth((m) => m + 1);
+  const handleTouchEnd = () => {
+    if (switchingRef.current) return;
+    if (touchRef.current.axis !== 'x') {
+      setDragPx(0);
+      return;
     }
+
+    const dx = touchRef.current.lastDx;
+    const elapsed = Math.max(1, Date.now() - touchRef.current.startTime);
+    const velocity = Math.abs(dx) / elapsed; // px/ms
+    const width = pagerRef.current?.clientWidth || 360;
+    const threshold = width * 0.2;
+
+    if (dx <= -threshold || (dx < -32 && velocity > 0.35)) {
+      animateSwitchMonth(1);
+    } else if (dx >= threshold || (dx > 32 && velocity > 0.35)) {
+      animateSwitchMonth(-1);
+    } else {
+      // Spring back to center
+      setIsAnimating(true);
+      setDragPx(0);
+      setSnapTarget('center');
+      window.setTimeout(() => {
+        setIsAnimating(false);
+      }, SWIPE_ANIM_MS);
+    }
+    touchRef.current.axis = 'none';
   };
+
+  const trackTransform = useMemo(() => {
+    if (snapTarget === 'prev') return 'translate3d(0%, 0, 0)';
+    if (snapTarget === 'next') return 'translate3d(-66.666667%, 0, 0)';
+    if (dragPx !== 0) return `translate3d(calc(-33.333333% + ${dragPx}px), 0, 0)`;
+    return 'translate3d(-33.333333%, 0, 0)';
+  }, [snapTarget, dragPx]);
+
+  const isCurrentMonthToday =
+    year === now.getFullYear() && month === now.getMonth();
 
   const renderBookRecordCard = (book: ReadingBook) => {
     const isCompleted = book.status === 'completed';
@@ -253,13 +384,13 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
 
   return (
     <div className="px-4 pt-3 pb-nav-safe space-y-4">
-      {/* Top 3 Mini Stat Cards */}
+      {/* Top 3 Mini Stat Cards (Clean non-wrapping layout) */}
       <div className="grid grid-cols-3 gap-2">
-        <div className="rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200/70 dark:border-emerald-900/50 p-3 flex flex-col justify-between">
-          <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 leading-tight">
+        <div className="rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200/70 dark:border-emerald-900/50 p-3 flex flex-col justify-between min-w-0">
+          <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 leading-tight whitespace-nowrap">
             이번 달 완독
           </span>
-          <div className="mt-1.5 flex items-baseline gap-0.5">
+          <div className="mt-2 flex items-baseline gap-0.5 whitespace-nowrap">
             <span className="text-2xl font-extrabold tabular-nums text-emerald-900 dark:text-emerald-200">
               {stats.completedThisMonth}
             </span>
@@ -267,28 +398,31 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
           </div>
         </div>
 
-        <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-200/70 dark:border-amber-900/50 p-3 flex flex-col justify-between">
-          <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 leading-tight">
+        <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-200/70 dark:border-amber-900/50 p-3 flex flex-col justify-between min-w-0">
+          <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 leading-tight whitespace-nowrap">
             중도포기
           </span>
-          <div className="mt-1">
-            <div className="flex items-baseline gap-1">
-              <span className="text-[11px] text-amber-700 dark:text-amber-400">이달</span>
-              <span className="text-lg font-extrabold tabular-nums text-amber-900 dark:text-amber-200">
-                {stats.droppedThisMonth}
+          <div className="mt-1.5 space-y-0.5">
+            <div className="flex items-baseline justify-between gap-1 whitespace-nowrap">
+              <span className="text-[11px] text-amber-700/90 dark:text-amber-400/90">이번 달</span>
+              <span className="text-sm font-extrabold tabular-nums text-amber-900 dark:text-amber-200">
+                {stats.droppedThisMonth}권
               </span>
-              <span className="text-[11px] text-amber-700/80 dark:text-amber-400/80">
-                / 올해 {stats.droppedThisYear}
+            </div>
+            <div className="flex items-baseline justify-between gap-1 whitespace-nowrap">
+              <span className="text-[11px] text-amber-700/80 dark:text-amber-400/80">올해 누적</span>
+              <span className="text-sm font-extrabold tabular-nums text-amber-900 dark:text-amber-200">
+                {stats.droppedThisYear}권
               </span>
             </div>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-stone-100/90 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-3 flex flex-col justify-between">
-          <span className="text-[11px] font-semibold text-stone-600 dark:text-zinc-400 leading-tight">
+        <div className="rounded-2xl bg-stone-100/90 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-3 flex flex-col justify-between min-w-0">
+          <span className="text-[11px] font-semibold text-stone-600 dark:text-zinc-400 leading-tight whitespace-nowrap">
             올해 완독
           </span>
-          <div className="mt-1.5 flex items-baseline gap-0.5">
+          <div className="mt-2 flex items-baseline gap-0.5 whitespace-nowrap">
             <span className="text-2xl font-extrabold tabular-nums text-stone-900 dark:text-zinc-100">
               {stats.completedThisYear}
             </span>
@@ -345,7 +479,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
         </button>
       </div>
 
-      {/* Status Quick Chips (Always one-tap accessible) */}
+      {/* Status Quick Chips */}
       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
         {(
           [
@@ -373,7 +507,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
         ))}
       </div>
 
-      {/* Expandable Detailed Filters (Title, Genre, Author) */}
+      {/* Expandable Detailed Filters */}
       {showFilters && (
         <div className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 space-y-2.5">
           <div className="relative">
@@ -441,7 +575,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
         </div>
       )}
 
-      {/* CALENDAR VIEW */}
+      {/* CALENDAR VIEW (3-panel smooth horizontal swipe) */}
       {viewMode === 'calendar' ? (
         <div className="space-y-3">
           <div className="rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-3.5 shadow-sm">
@@ -449,20 +583,31 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
             <div className="flex items-center justify-between mb-3">
               <button
                 type="button"
-                onClick={prevMonth}
+                onClick={() => animateSwitchMonth(-1)}
                 className="p-2 rounded-xl hover:bg-stone-100 dark:hover:bg-zinc-800 active:scale-95 transition"
                 aria-label="이전 달"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
-              <div className="text-center">
+
+              <div className="flex items-center gap-2">
                 <h3 className="text-base font-extrabold text-stone-900 dark:text-zinc-100 tabular-nums">
                   {year}년 {month + 1}월
                 </h3>
+                {!isCurrentMonthToday && (
+                  <button
+                    type="button"
+                    onClick={jumpToToday}
+                    className="px-2 py-0.5 rounded-lg bg-brand-50 dark:bg-emerald-950/60 text-brand-700 dark:text-emerald-300 text-[11px] font-bold"
+                  >
+                    오늘
+                  </button>
+                )}
               </div>
+
               <button
                 type="button"
-                onClick={nextMonth}
+                onClick={() => animateSwitchMonth(1)}
                 className="p-2 rounded-xl hover:bg-stone-100 dark:hover:bg-zinc-800 active:scale-95 transition"
                 aria-label="다음 달"
               >
@@ -488,68 +633,88 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
               ))}
             </div>
 
-            {/* Days grid */}
-            <div className="grid grid-cols-7 gap-y-1">
-              {calendarDays.map((cell, idx) => {
-                if (!cell.dateKey || cell.dayNum == null) {
-                  return <div key={`empty-${idx}`} className="h-12" />;
-                }
-                const dayBooks = booksByDate.get(cell.dateKey) || [];
-                const isSelected = selectedDate === cell.dateKey;
-                const isToday = todayDateKey() === cell.dateKey;
-                const hasCompleted = dayBooks.some((b) => b.status === 'completed');
-                const hasDropped = dayBooks.some((b) => b.status === 'dropped');
-                const hasReading = dayBooks.some((b) => b.status === 'reading');
-                const endedHere = dayBooks.some(
-                  (b) =>
-                    (b.status === 'completed' && b.endDate === cell.dateKey) ||
-                    (b.status === 'dropped' && b.droppedDate === cell.dateKey)
-                );
+            {/* 3-Panel Swipe Viewport */}
+            <div
+              ref={pagerRef}
+              onTouchStart={handleTouchStart}
+              onTouchMove={handleTouchMove}
+              onTouchEnd={handleTouchEnd}
+              onTouchCancel={handleTouchEnd}
+              className="overflow-hidden touch-pan-y select-none"
+            >
+              <div
+                className="flex w-[300%] will-change-transform"
+                style={{
+                  transform: trackTransform,
+                  transition: isAnimating
+                    ? `transform ${SWIPE_ANIM_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
+                    : 'none',
+                }}
+              >
+                {panelMonths.map((panel) => (
+                  <div key={panel.key} className="w-1/3 shrink-0 grid grid-cols-7 gap-y-1">
+                    {panel.cells.map((cell, idx) => {
+                      if (!cell.dateKey || cell.dayNum == null) {
+                        return <div key={`empty-${panel.key}-${idx}`} className="h-12" />;
+                      }
+                      const dayBooks = booksByDate.get(cell.dateKey) || [];
+                      const isSelected = selectedDate === cell.dateKey;
+                      const isToday = todayDateKey() === cell.dateKey;
+                      const hasCompleted = dayBooks.some((b) => b.status === 'completed');
+                      const hasDropped = dayBooks.some((b) => b.status === 'dropped');
+                      const hasReading = dayBooks.some((b) => b.status === 'reading');
+                      const endedHere = dayBooks.some(
+                        (b) =>
+                          (b.status === 'completed' && b.endDate === cell.dateKey) ||
+                          (b.status === 'dropped' && b.droppedDate === cell.dateKey)
+                      );
 
-                return (
-                  <button
-                    key={cell.dateKey}
-                    type="button"
-                    onClick={() => setSelectedDate(cell.dateKey!)}
-                    className={`h-12 rounded-xl flex flex-col items-center justify-between py-1.5 transition ${
-                      isSelected
-                        ? 'bg-brand-600 text-white shadow-sm'
-                        : isToday
-                          ? 'bg-brand-50 dark:bg-emerald-950/50 text-brand-700 dark:text-emerald-300 font-bold'
-                          : 'hover:bg-stone-100 dark:hover:bg-zinc-800/70 text-stone-800 dark:text-zinc-200'
-                    }`}
-                  >
-                    <span className="text-xs font-semibold tabular-nums leading-none">
-                      {cell.dayNum}
-                    </span>
-
-                    {/* Reading span bars/dots */}
-                    <div className="flex items-center gap-0.5 min-h-[8px]">
-                      {hasCompleted && (
-                        <span
-                          className={`rounded-full ${
-                            endedHere ? 'w-2 h-2 ring-1 ring-white/80' : 'w-1.5 h-1.5'
-                          } ${isSelected ? 'bg-emerald-200' : 'bg-emerald-500'}`}
-                        />
-                      )}
-                      {hasDropped && (
-                        <span
-                          className={`rounded-full ${
-                            endedHere ? 'w-2 h-2 ring-1 ring-white/80' : 'w-1.5 h-1.5'
-                          } ${isSelected ? 'bg-amber-200' : 'bg-amber-500'}`}
-                        />
-                      )}
-                      {hasReading && (
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            isSelected ? 'bg-sky-200' : 'bg-sky-400'
+                      return (
+                        <button
+                          key={cell.dateKey}
+                          type="button"
+                          onClick={() => setSelectedDate(cell.dateKey!)}
+                          className={`h-12 rounded-xl flex flex-col items-center justify-between py-1.5 transition ${
+                            isSelected
+                              ? 'bg-brand-600 text-white shadow-sm'
+                              : isToday
+                                ? 'bg-brand-50 dark:bg-emerald-950/50 text-brand-700 dark:text-emerald-300 font-bold'
+                                : 'hover:bg-stone-100 dark:hover:bg-zinc-800/70 text-stone-800 dark:text-zinc-200'
                           }`}
-                        />
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
+                        >
+                          <span className="text-xs font-semibold tabular-nums leading-none">
+                            {cell.dayNum}
+                          </span>
+
+                          <div className="flex items-center gap-0.5 min-h-[8px]">
+                            {hasCompleted && (
+                              <span
+                                className={`rounded-full ${
+                                  endedHere ? 'w-2 h-2 ring-1 ring-white/80' : 'w-1.5 h-1.5'
+                                } ${isSelected ? 'bg-emerald-200' : 'bg-emerald-500'}`}
+                              />
+                            )}
+                            {hasDropped && (
+                              <span
+                                className={`rounded-full ${
+                                  endedHere ? 'w-2 h-2 ring-1 ring-white/80' : 'w-1.5 h-1.5'
+                                } ${isSelected ? 'bg-amber-200' : 'bg-amber-500'}`}
+                              />
+                            )}
+                            {hasReading && (
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  isSelected ? 'bg-sky-200' : 'bg-sky-400'
+                                }`}
+                              />
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
             </div>
 
             {/* Legend */}

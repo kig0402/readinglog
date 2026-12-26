@@ -233,7 +233,7 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
               value={newChapterTitle}
               onChange={(e) => setNewChapterTitle(e.target.value)}
               placeholder="새 큰 챕터 제목 직접 추가 (예: 1장. 사유의 시작)"
-              className="flex-1 px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             <button
               type="submit"
@@ -311,7 +311,7 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
                           type="text"
                           value={ch.title}
                           onChange={(e) => updateChapter(ch.id, { title: e.target.value })}
-                          className="flex-1 px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-xs font-bold"
+                          className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-xs font-bold"
                           placeholder="챕터 제목"
                         />
                         <button

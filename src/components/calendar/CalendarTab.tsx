@@ -30,16 +30,50 @@ type ViewMode = 'calendar' | 'list';
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const SWIPE_ANIM_MS = 250;
 
+const READING_BAR_COLORS = [
+  { bar: 'bg-sky-500 dark:bg-sky-500/90 text-white', dot: 'bg-sky-500' },
+  { bar: 'bg-violet-500 dark:bg-violet-500/90 text-white', dot: 'bg-violet-500' },
+  { bar: 'bg-rose-500 dark:bg-rose-500/90 text-white', dot: 'bg-rose-500' },
+  { bar: 'bg-teal-500 dark:bg-teal-500/90 text-white', dot: 'bg-teal-500' },
+  { bar: 'bg-indigo-500 dark:bg-indigo-500/90 text-white', dot: 'bg-indigo-500' },
+  { bar: 'bg-fuchsia-500 dark:bg-fuchsia-500/90 text-white', dot: 'bg-fuchsia-500' },
+  { bar: 'bg-cyan-600 dark:bg-cyan-600/90 text-white', dot: 'bg-cyan-600' },
+  { bar: 'bg-blue-500 dark:bg-blue-500/90 text-white', dot: 'bg-blue-500' },
+];
+
+function hashBookId(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) {
+    h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  }
+  return h;
+}
+
+function getBookBarStyle(book: ReadingBook): { bar: string; dot: string } {
+  if (book.status === 'completed') {
+    return { bar: 'bg-emerald-600 dark:bg-emerald-500/90 text-white', dot: 'bg-emerald-500' };
+  }
+  if (book.status === 'dropped') {
+    return { bar: 'bg-amber-600 dark:bg-amber-500/90 text-white', dot: 'bg-amber-500' };
+  }
+  return READING_BAR_COLORS[hashBookId(book.id) % READING_BAR_COLORS.length];
+}
+
 function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
   const d = new Date(year, month + delta, 1);
   return { year: d.getFullYear(), month: d.getMonth() };
 }
 
-function buildMonthCells(year: number, month: number) {
+interface CalendarCell {
+  dateKey: string | null;
+  dayNum: number | null;
+}
+
+function buildMonthWeeks(year: number, month: number): CalendarCell[][] {
   const firstDay = new Date(year, month, 1);
   const startWeekday = firstDay.getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const cells: Array<{ dateKey: string | null; dayNum: number | null }> = [];
+  const cells: CalendarCell[] = [];
   for (let i = 0; i < startWeekday; i++) {
     cells.push({ dateKey: null, dayNum: null });
   }
@@ -49,7 +83,14 @@ function buildMonthCells(year: number, month: number) {
       dayNum: d,
     });
   }
-  return cells;
+  while (cells.length % 7 !== 0) {
+    cells.push({ dateKey: null, dayNum: null });
+  }
+  const weeks: CalendarCell[][] = [];
+  for (let i = 0; i < cells.length; i += 7) {
+    weeks.push(cells.slice(i, i + 7));
+  }
+  return weeks;
 }
 
 export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook }) => {
@@ -145,48 +186,46 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
 
   const panelMonths = useMemo(
     () => [
-      { key: `${prevYM.year}-${prevYM.month}`, ...prevYM, cells: buildMonthCells(prevYM.year, prevYM.month) },
-      { key: `${year}-${month}`, year, month, cells: buildMonthCells(year, month) },
-      { key: `${nextYM.year}-${nextYM.month}`, ...nextYM, cells: buildMonthCells(nextYM.year, nextYM.month) },
+      { key: `${prevYM.year}-${prevYM.month}`, ...prevYM, weeks: buildMonthWeeks(prevYM.year, prevYM.month) },
+      { key: `${year}-${month}`, year, month, weeks: buildMonthWeeks(year, month) },
+      { key: `${nextYM.year}-${nextYM.month}`, ...nextYM, weeks: buildMonthWeeks(nextYM.year, nextYM.month) },
     ],
     [prevYM, year, month, nextYM]
   );
 
-  // Compute booksByDate with span metadata across the 3-month window for seamless connected horizontal bars
-  const { booksByDate, spansByDate } = useMemo(() => {
-    const map = new Map<string, ReadingBook[]>();
-    const spanMap = new Map<
-      string,
-      Array<{
-        book: ReadingBook;
-        isStart: boolean;
-        isEnd: boolean;
-      }>
-    >();
+  // Compute deterministic book order & active ranges
+  const bookRanges = useMemo(() => {
+    const today = todayDateKey();
+    return [...filteredBooks]
+      .sort((a, b) => {
+        if (a.startDate !== b.startDate) return (a.startDate || '').localeCompare(b.startDate || '');
+        return a.id.localeCompare(b.id);
+      })
+      .map((b) => {
+        const s = b.startDate || today;
+        const e =
+          b.status === 'completed'
+            ? b.endDate || s
+            : b.status === 'dropped'
+              ? b.droppedDate || s
+              : today;
+        return {
+          book: b,
+          rangeStart: s <= e ? s : e,
+          rangeEnd: s <= e ? e : s,
+        };
+      });
+  }, [filteredBooks]);
 
+  // Compute booksByDate for selected day list
+  const booksByDate = useMemo(() => {
+    const map = new Map<string, ReadingBook[]>();
     const windowStartDate = new Date(prevYM.year, prevYM.month, 1);
     const windowEndDate = new Date(nextYM.year, nextYM.month + 1, 0);
     const windowStart = formatDateKey(windowStartDate);
     const windowEnd = formatDateKey(windowEndDate);
 
-    // Sort deterministically so parallel books stay on the same horizontal bar track across consecutive days
-    const orderedBooks = [...filteredBooks].sort((a, b) => {
-      if (a.startDate !== b.startDate) return (a.startDate || '').localeCompare(b.startDate || '');
-      return a.id.localeCompare(b.id);
-    });
-
-    for (const b of orderedBooks) {
-      const s = b.startDate || windowStart;
-      const e =
-        b.status === 'completed'
-          ? b.endDate || s
-          : b.status === 'dropped'
-            ? b.droppedDate || s
-            : todayDateKey();
-
-      const rangeStart = s <= e ? s : e;
-      const rangeEnd = s <= e ? e : s;
-
+    for (const { book, rangeStart, rangeEnd } of bookRanges) {
       if (rangeEnd < windowStart || rangeStart > windowEnd) continue;
 
       const cur = new Date(
@@ -213,22 +252,77 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
       while (cur <= endLimit) {
         const key = formatDateKey(cur);
         const list = map.get(key) || [];
-        list.push(b);
+        list.push(book);
         map.set(key, list);
-
-        const sList = spanMap.get(key) || [];
-        sList.push({
-          book: b,
-          isStart: key === rangeStart,
-          isEnd: key === rangeEnd,
-        });
-        spanMap.set(key, sList);
-
         cur.setDate(cur.getDate() + 1);
       }
     }
-    return { booksByDate: map, spansByDate: spanMap };
-  }, [filteredBooks, prevYM, nextYM]);
+    return map;
+  }, [bookRanges, prevYM, nextYM]);
+
+  const computeWeekSegments = useCallback(
+    (week: CalendarCell[]) => {
+      const validIndices = week
+        .map((c, i) => (c.dateKey ? i : -1))
+        .filter((i) => i >= 0);
+      if (validIndices.length === 0) return { segments: [], maxLanes: 0 };
+
+      const weekFirstDate = week[validIndices[0]].dateKey!;
+      const weekLastDate = week[validIndices[validIndices.length - 1]].dateKey!;
+
+      type WeekSeg = {
+        book: ReadingBook;
+        startCol: number;
+        span: number;
+        isStart: boolean;
+        isEnd: boolean;
+        lane: number;
+      };
+
+      const raw: Array<Omit<WeekSeg, 'lane'>> = [];
+
+      for (const { book, rangeStart, rangeEnd } of bookRanges) {
+        if (rangeEnd < weekFirstDate || rangeStart > weekLastDate) continue;
+
+        let startCol = -1;
+        let endCol = -1;
+        for (let col = 0; col < 7; col++) {
+          const dk = week[col].dateKey;
+          if (!dk) continue;
+          if (dk >= rangeStart && dk <= rangeEnd) {
+            if (startCol === -1) startCol = col;
+            endCol = col;
+          }
+        }
+        if (startCol === -1 || endCol === -1) continue;
+
+        raw.push({
+          book,
+          startCol,
+          span: endCol - startCol + 1,
+          isStart: week[startCol].dateKey === rangeStart,
+          isEnd: week[endCol].dateKey === rangeEnd,
+        });
+      }
+
+      // Greedy lane packing so parallel books stay cleanly separated on distinct horizontal tracks
+      const laneEnds: number[] = [];
+      const segments: WeekSeg[] = [];
+      for (const seg of raw) {
+        let lane = laneEnds.findIndex((endCol) => endCol < seg.startCol);
+        if (lane === -1) {
+          lane = laneEnds.length;
+          laneEnds.push(seg.startCol + seg.span - 1);
+        } else {
+          laneEnds[lane] = seg.startCol + seg.span - 1;
+        }
+        segments.push({ ...seg, lane });
+      }
+
+      return { segments, maxLanes: laneEnds.length };
+    },
+    [bookRanges]
+  );
 
   const selectedDayBooks = useMemo(() => {
     return booksByDate.get(selectedDate) || [];
@@ -384,7 +478,8 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
               </span>
             )}
             {book.status === 'reading' && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300">
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 dark:bg-zinc-800 dark:text-zinc-200">
+                <span className={`w-2 h-2 rounded-full ${getBookBarStyle(book).dot}`} />
                 독서중 · D+{diffDaysInclusive(book.startDate)}
               </span>
             )}
@@ -676,76 +771,112 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
                 }}
               >
                 {panelMonths.map((panel) => (
-                  <div key={panel.key} className="w-1/3 shrink-0 grid grid-cols-7 gap-y-1">
-                    {panel.cells.map((cell, idx) => {
-                      if (!cell.dateKey || cell.dayNum == null) {
-                        return <div key={`empty-${panel.key}-${idx}`} className="h-[54px]" />;
-                      }
-                      const daySpans = spansByDate.get(cell.dateKey) || [];
-                      const visibleSpans = daySpans.slice(0, 3);
-                      const extraCount = daySpans.length - visibleSpans.length;
-                      const isSelected = selectedDate === cell.dateKey;
-                      const isToday = todayDateKey() === cell.dateKey;
-                      const colIdx = idx % 7;
+                  <div key={panel.key} className="w-1/3 shrink-0 space-y-1">
+                    {panel.weeks.map((week, wIdx) => {
+                      const { segments, maxLanes } = computeWeekSegments(week);
+                      const laneSlots = Math.max(2, Math.min(maxLanes, 4));
+                      const rowHeight = 26 + laneSlots * 16 + 4;
+                      const hiddenCount = maxLanes > 4 ? maxLanes - 4 : 0;
 
                       return (
-                        <button
-                          key={cell.dateKey}
-                          type="button"
-                          onClick={() => setSelectedDate(cell.dateKey!)}
-                          className={`h-[54px] flex flex-col items-stretch justify-start pt-1.5 pb-1 transition relative ${
-                            isSelected
-                              ? 'bg-brand-600 text-white rounded-xl shadow-sm z-10'
-                              : isToday
-                                ? 'bg-brand-50 dark:bg-emerald-950/50 text-brand-700 dark:text-emerald-300 font-bold rounded-xl'
-                                : 'hover:bg-stone-100 dark:hover:bg-zinc-800/70 text-stone-800 dark:text-zinc-200 rounded-xl'
-                          }`}
+                        <div
+                          key={`${panel.key}-w${wIdx}`}
+                          className="relative"
+                          style={{ height: `${rowHeight}px` }}
                         >
-                          <span className="text-xs font-semibold tabular-nums leading-none text-center">
-                            {cell.dayNum}
-                          </span>
-
-                          {/* Connected horizontal reading span bars */}
-                          <div className="mt-1.5 flex flex-col gap-[2.5px] w-full">
-                            {visibleSpans.map(({ book, isStart, isEnd }) => {
-                              const roundLeft = isStart || colIdx === 0;
-                              const roundRight = isEnd || colIdx === 6;
-
-                              const barColor =
-                                book.status === 'completed'
-                                  ? isSelected
-                                    ? 'bg-emerald-200'
-                                    : 'bg-emerald-500'
-                                  : book.status === 'dropped'
-                                    ? isSelected
-                                      ? 'bg-amber-200'
-                                      : 'bg-amber-500'
-                                    : isSelected
-                                      ? 'bg-sky-200'
-                                      : 'bg-sky-400';
+                          {/* Day cells background/touch grid */}
+                          <div className="grid grid-cols-7 h-full">
+                            {week.map((cell, colIdx) => {
+                              if (!cell.dateKey || cell.dayNum == null) {
+                                return (
+                                  <div
+                                    key={`empty-${panel.key}-${wIdx}-${colIdx}`}
+                                    className="h-full"
+                                  />
+                                );
+                              }
+                              const isSelected = selectedDate === cell.dateKey;
+                              const isToday = todayDateKey() === cell.dateKey;
 
                               return (
-                                <div
-                                  key={book.id}
-                                  className={`h-[5px] ${barColor} ${
-                                    isStart ? 'ml-1.5' : ''
-                                  } ${isEnd ? 'mr-1.5' : ''} ${
-                                    roundLeft ? 'rounded-l-full' : ''
-                                  } ${roundRight ? 'rounded-r-full' : ''}`}
-                                />
+                                <button
+                                  key={cell.dateKey}
+                                  type="button"
+                                  onClick={() => setSelectedDate(cell.dateKey!)}
+                                  className={`h-full flex flex-col items-center justify-start pt-1 rounded-xl transition ${
+                                    isSelected
+                                      ? 'bg-brand-600/15 dark:bg-emerald-500/20 ring-1 ring-brand-500/70'
+                                      : isToday
+                                        ? 'bg-brand-50/90 dark:bg-emerald-950/50'
+                                        : 'hover:bg-stone-100/70 dark:hover:bg-zinc-800/50'
+                                  }`}
+                                >
+                                  <span
+                                    className={`text-[11px] font-semibold tabular-nums leading-none w-5 h-5 flex items-center justify-center rounded-full ${
+                                      isSelected
+                                        ? 'bg-brand-600 text-white font-bold'
+                                        : isToday
+                                          ? 'text-brand-700 dark:text-emerald-300 font-extrabold'
+                                          : colIdx === 0
+                                            ? 'text-rose-500'
+                                            : colIdx === 6
+                                              ? 'text-sky-500'
+                                              : 'text-stone-800 dark:text-zinc-200'
+                                    }`}
+                                  >
+                                    {cell.dayNum}
+                                  </span>
+                                </button>
                               );
                             })}
-                            {extraCount > 0 && (
+                          </div>
+
+                          {/* Seamless overlaid horizontal book bars with mini titles */}
+                          <div className="pointer-events-none absolute inset-x-0 top-[26px]">
+                            {segments
+                              .filter((seg) => seg.lane < 4)
+                              .map((seg) => {
+                                const style = getBookBarStyle(seg.book);
+                                const leftPct = (seg.startCol / 7) * 100;
+                                const widthPct = (seg.span / 7) * 100;
+                                const padLeft = seg.isStart ? '3px' : '0px';
+                                const padRight = seg.isEnd ? '3px' : '0px';
+                                const showTitle = seg.isStart || seg.startCol === 0;
+
+                                return (
+                                  <div
+                                    key={`${seg.book.id}-${wIdx}`}
+                                    className={`absolute h-[14px] flex items-center overflow-hidden ${style.bar} ${
+                                      seg.isStart || seg.startCol === 0 ? 'rounded-l-[5px]' : ''
+                                    } ${
+                                      seg.isEnd || seg.startCol + seg.span === 7
+                                        ? 'rounded-r-[5px]'
+                                        : ''
+                                    }`}
+                                    style={{
+                                      top: `${seg.lane * 16}px`,
+                                      left: `calc(${leftPct}% + ${padLeft})`,
+                                      width: `calc(${widthPct}% - ${padLeft} - ${padRight})`,
+                                    }}
+                                  >
+                                    {showTitle && (
+                                      <span className="text-[9px] font-bold leading-none truncate px-1 tracking-tight">
+                                        {seg.book.title}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            {hiddenCount > 0 && (
                               <span
-                                className={`text-[8px] leading-none text-center font-bold ${
-                                  isSelected ? 'text-white/85' : 'text-stone-400 dark:text-zinc-500'
-                                }`}
+                                className="absolute right-1 text-[8px] font-bold text-stone-500 dark:text-zinc-400"
+                                style={{ top: `${4 * 16 - 2}px` }}
                               >
-                                +{extraCount}
+                                +{hiddenCount}
                               </span>
                             )}
                           </div>
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -754,15 +885,20 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
             </div>
 
             {/* Legend */}
-            <div className="mt-3 pt-2.5 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-center gap-4 text-[11px] text-stone-500 dark:text-zinc-400">
+            <div className="mt-3 pt-2.5 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-center flex-wrap gap-x-3.5 gap-y-1 text-[11px] text-stone-500 dark:text-zinc-400">
               <span className="flex items-center gap-1.5">
-                <span className="w-4 h-1.5 rounded-full bg-emerald-500" /> 완독 기간
+                <span className="w-4 h-2 rounded-sm bg-emerald-600" /> 완독
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="w-4 h-1.5 rounded-full bg-amber-500" /> 중도포기 기간
+                <span className="w-4 h-2 rounded-sm bg-amber-600" /> 중도포기
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="w-4 h-1.5 rounded-full bg-sky-400" /> 독서중
+                <span className="inline-flex gap-0.5">
+                  <span className="w-2.5 h-2 rounded-sm bg-sky-500" />
+                  <span className="w-2.5 h-2 rounded-sm bg-violet-500" />
+                  <span className="w-2.5 h-2 rounded-sm bg-rose-500" />
+                </span>
+                독서중 (책별 색상·제목)
               </span>
             </div>
           </div>

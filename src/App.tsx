@@ -105,18 +105,18 @@ export default function App() {
         <div className="max-w-lg mx-auto min-h-full flex flex-col">
           {/* Top App Bar */}
           <header className="sticky top-0 z-30 pt-safe bg-[#FAF8F4]/92 dark:bg-[#121417]/92 backdrop-blur-md border-b border-stone-200/70 dark:border-zinc-800/80">
-            <div className="h-13 px-4 py-2.5 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white flex items-center justify-center shadow-sm">
-                  <BookOpen className="w-4 h-4" />
+            <div className="px-4 py-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white flex items-center justify-center shadow-sm shrink-0">
+                  <BookOpen className="w-[18px] h-[18px]" />
                 </div>
-                <div>
-                  <h1 className="text-base font-extrabold tracking-tight leading-none">
+                <div className="flex items-baseline gap-1.5 min-w-0">
+                  <h1 className="font-serif text-[23px] font-bold tracking-tight leading-none bg-gradient-to-r from-stone-900 via-brand-700 to-brand-600 dark:from-[#F7F3EA] dark:via-emerald-200 dark:to-emerald-400 bg-clip-text text-transparent whitespace-nowrap">
                     독서로그
                   </h1>
-                  <p className="text-[10px] text-stone-400 dark:text-zinc-500 mt-0.5 font-medium">
+                  <span className="text-[10px] tracking-[0.14em] uppercase text-stone-400 dark:text-zinc-500 font-semibold whitespace-nowrap">
                     ReadingLog
-                  </p>
+                  </span>
                 </div>
               </div>
 

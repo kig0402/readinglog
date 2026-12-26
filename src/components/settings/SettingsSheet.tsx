@@ -78,6 +78,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [proxyDraft, setProxyDraft] = useState(settings.bookSearchProxyUrl || '');
   const [showYes24, setShowYes24] = useState(false);
   const [showGemini, setShowGemini] = useState(false);
+  const [editingYes24, setEditingYes24] = useState(false);
+  const [editingGemini, setEditingGemini] = useState(false);
   const [testingYes24, setTestingYes24] = useState(false);
   const [testingGemini, setTestingGemini] = useState(false);
 
@@ -85,12 +87,19 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [restoring, setRestoring] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const hasYes24Saved = Boolean(settings.yes24ApiKey?.trim());
+  const hasGeminiSaved = Boolean(settings.geminiApiKey?.trim());
+  const showYes24Editor = !hasYes24Saved || editingYes24;
+  const showGeminiEditor = !hasGeminiSaved || editingGemini;
+
   // Sync drafts when settings change from cloud
   React.useEffect(() => {
     if (open) {
       setYes24Draft(settings.yes24ApiKey || '');
       setGeminiDraft(settings.geminiApiKey || '');
       setProxyDraft(settings.bookSearchProxyUrl || '');
+      setEditingYes24(false);
+      setEditingGemini(false);
     }
   }, [open, settings.yes24ApiKey, settings.geminiApiKey, settings.bookSearchProxyUrl]);
 
@@ -141,6 +150,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       geminiApiKey: geminiDraft.trim(),
       bookSearchProxyUrl: proxyDraft.trim(),
     });
+    setEditingYes24(false);
+    setEditingGemini(false);
     onToast(
       user
         ? 'API 키를 저장하고 Firebase 계정에 동기화했어요!'
@@ -148,15 +159,20 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     );
   };
 
-  const handleTestYes24 = async () => {
-    if (!yes24Draft.trim()) {
+  const handleTestYes24 = async (targetKey?: string) => {
+    const keyToTest = (targetKey ?? yes24Draft).trim();
+    if (!keyToTest) {
       onToast('예스24 API Key를 먼저 입력해 주세요.');
       return;
     }
     setTestingYes24(true);
     try {
-      await testYes24ApiKey(yes24Draft.trim(), proxyDraft.trim());
-      onToast('예스24 Open API 연결 성공!');
+      await testYes24ApiKey(keyToTest, proxyDraft.trim());
+      if (keyToTest !== settings.yes24ApiKey?.trim()) {
+        onUpdateSettings({ yes24ApiKey: keyToTest, bookSearchProxyUrl: proxyDraft.trim() });
+      }
+      setEditingYes24(false);
+      onToast('예스24 Open API 정상 작동 확인! 등록완료로 저장했어요.');
     } catch (err) {
       onToast((err as Error).message || '예스24 API 연결 실패');
     } finally {
@@ -164,15 +180,20 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     }
   };
 
-  const handleTestGemini = async () => {
-    if (!geminiDraft.trim()) {
+  const handleTestGemini = async (targetKey?: string) => {
+    const keyToTest = (targetKey ?? geminiDraft).trim();
+    if (!keyToTest) {
       onToast('Gemini API 키를 먼저 입력해 주세요.');
       return;
     }
     setTestingGemini(true);
     try {
-      await testGeminiApiKey(geminiDraft.trim());
-      onToast('Gemini AI 연결 성공!');
+      await testGeminiApiKey(keyToTest);
+      if (keyToTest !== settings.geminiApiKey?.trim()) {
+        onUpdateSettings({ geminiApiKey: keyToTest });
+      }
+      setEditingGemini(false);
+      onToast('Gemini AI 정상 작동 확인! 등록완료로 저장했어요.');
     } catch (err) {
       onToast((err as Error).message || 'Gemini API 연결 실패');
     } finally {
@@ -366,98 +387,190 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
           <div className="space-y-3">
             {/* YES24 Open API Key */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
-                  예스24 Open API Key (선택 · 목차/국내도서)
-                </label>
-                <button
-                  type="button"
-                  disabled={testingYes24}
-                  onClick={handleTestYes24}
-                  className="text-[11px] font-semibold text-brand-600 dark:text-emerald-400 shrink-0"
-                >
-                  {testingYes24 ? '테스트 중…' : '연결 테스트'}
-                </button>
+            {!showYes24Editor ? (
+              <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-stone-900 dark:text-zinc-100 truncate">
+                      예스24 Open API
+                    </p>
+                    <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                      등록완료
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={testingYes24}
+                    onClick={() => handleTestYes24(settings.yes24ApiKey)}
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-[11px] font-semibold text-stone-600 dark:text-zinc-300"
+                  >
+                    {testingYes24 ? '확인 중…' : '테스트'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingYes24(true)}
+                    className="px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-zinc-800 text-[11px] font-semibold text-stone-600 dark:text-zinc-300"
+                  >
+                    변경
+                  </button>
+                </div>
               </div>
-              <div className="relative">
-                <input
-                  type={showYes24 ? 'text' : 'password'}
-                  value={yes24Draft}
-                  onChange={(e) => setYes24Draft(e.target.value)}
-                  placeholder="yk_live_... (미입력 시 Google Books로 자동 검색)"
-                  className="w-full pl-3 pr-10 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowYes24((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400"
-                  aria-label="예스24 키 보기 전환"
-                >
-                  {showYes24 ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
+            ) : (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
+                    예스24 Open API Key (선택 · 목차/국내도서)
+                  </label>
+                  <button
+                    type="button"
+                    disabled={testingYes24}
+                    onClick={() => handleTestYes24()}
+                    className="text-[11px] font-semibold text-brand-600 dark:text-emerald-400 shrink-0"
+                  >
+                    {testingYes24 ? '테스트 중…' : '연결 테스트'}
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showYes24 ? 'text' : 'password'}
+                    value={yes24Draft}
+                    onChange={(e) => setYes24Draft(e.target.value)}
+                    placeholder="yk_live_... (미입력 시 Google Books 사용)"
+                    className="w-full pl-3 pr-10 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowYes24((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400"
+                    aria-label="예스24 키 보기 전환"
+                  >
+                    {showYes24 ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-stone-400 dark:text-zinc-500">
+                    키가 없어도 Google Books로 바로 검색 가능
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {hasYes24Saved && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setYes24Draft(settings.yes24ApiKey || '');
+                          setEditingYes24(false);
+                        }}
+                        className="text-stone-400 underline"
+                      >
+                        취소
+                      </button>
+                    )}
+                    <a
+                      href="https://developers.yes24.com/docs/apikey"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sky-600 dark:text-sky-400 font-semibold underline"
+                    >
+                      무료 키 발급 ↗
+                    </a>
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-stone-400 dark:text-zinc-500">
-                  키가 없어도 Google Books로 바로 검색 가능
-                </span>
-                <a
-                  href="https://developers.yes24.com/docs/apikey"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-600 dark:text-sky-400 font-semibold underline"
-                >
-                  무료 키 발급 ↗
-                </a>
-              </div>
-            </div>
+            )}
 
             {/* Gemini API Key */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
-                  Gemini API 키 (토론 · 목차 정제 · OCR)
-                </label>
-                <button
-                  type="button"
-                  disabled={testingGemini}
-                  onClick={handleTestGemini}
-                  className="text-[11px] font-semibold text-violet-600 dark:text-violet-400 shrink-0"
-                >
-                  {testingGemini ? '테스트 중…' : '연결 테스트'}
-                </button>
+            {!showGeminiEditor ? (
+              <div className="p-3 rounded-xl bg-violet-50/70 dark:bg-violet-950/30 border border-violet-200/70 dark:border-violet-900/50 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-stone-900 dark:text-zinc-100 truncate">
+                      Gemini API (토론 · OCR)
+                    </p>
+                    <p className="text-[11px] font-semibold text-violet-700 dark:text-violet-400">
+                      등록완료
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={testingGemini}
+                    onClick={() => handleTestGemini(settings.geminiApiKey)}
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-[11px] font-semibold text-stone-600 dark:text-zinc-300"
+                  >
+                    {testingGemini ? '확인 중…' : '테스트'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingGemini(true)}
+                    className="px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-zinc-800 text-[11px] font-semibold text-stone-600 dark:text-zinc-300"
+                  >
+                    변경
+                  </button>
+                </div>
               </div>
-              <div className="relative">
-                <input
-                  type={showGemini ? 'text' : 'password'}
-                  value={geminiDraft}
-                  onChange={(e) => setGeminiDraft(e.target.value)}
-                  placeholder="AIza..."
-                  className="w-full pl-3 pr-10 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowGemini((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400"
-                  aria-label="Gemini 키 보기 전환"
-                >
-                  {showGemini ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
+            ) : (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
+                    Gemini API 키 (토론 · 목차 정제 · OCR)
+                  </label>
+                  <button
+                    type="button"
+                    disabled={testingGemini}
+                    onClick={() => handleTestGemini()}
+                    className="text-[11px] font-semibold text-violet-600 dark:text-violet-400 shrink-0"
+                  >
+                    {testingGemini ? '테스트 중…' : '연결 테스트'}
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showGemini ? 'text' : 'password'}
+                    value={geminiDraft}
+                    onChange={(e) => setGeminiDraft(e.target.value)}
+                    placeholder="AIza..."
+                    className="w-full pl-3 pr-10 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowGemini((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400"
+                    aria-label="Gemini 키 보기 전환"
+                  >
+                    {showGemini ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <div className="flex items-center justify-end gap-2 text-[11px]">
+                  {hasGeminiSaved && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGeminiDraft(settings.geminiApiKey || '');
+                        setEditingGemini(false);
+                      }}
+                      className="text-stone-400 underline"
+                    >
+                      취소
+                    </button>
+                  )}
+                  <a
+                    href="https://aistudio.google.com/apikey"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-violet-600 dark:text-violet-400 font-semibold underline"
+                  >
+                    AI Studio에서 키 확인/발급 ↗
+                  </a>
+                </div>
               </div>
-              <div className="flex items-center justify-end text-[11px]">
-                <a
-                  href="https://aistudio.google.com/apikey"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-violet-600 dark:text-violet-400 font-semibold underline"
-                >
-                  AI Studio에서 키 확인/발급 ↗
-                </a>
-              </div>
-            </div>
+            )}
 
             {/* Optional Web Proxy URL */}
-            {!isNative && (
+            {!isNative && showYes24Editor && (
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
                   (선택) 웹 브라우저용 예스24 프록시 URL
@@ -472,13 +585,15 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={handleSaveKeys}
-              className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold active:scale-[0.99] transition"
-            >
-              API 키 저장 및 계정 동기화
-            </button>
+            {(showYes24Editor || showGeminiEditor) && (
+              <button
+                type="button"
+                onClick={handleSaveKeys}
+                className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold active:scale-[0.99] transition"
+              >
+                API 키 저장 및 계정 동기화
+              </button>
+            )}
           </div>
         </section>
 

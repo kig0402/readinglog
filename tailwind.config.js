@@ -15,6 +15,7 @@ export default {
           'sans-serif',
         ],
         serif: [
+          'Gowun Batang',
           'Noto Serif KR',
           'Georgia',
           'serif',

@@ -16,6 +16,7 @@ import { CalendarTab } from './components/calendar/CalendarTab';
 import { ArchiveTab } from './components/archive/ArchiveTab';
 import { AddBookSheet } from './components/reading/AddBookSheet';
 import { BookWorkspace } from './components/workspace/BookWorkspace';
+import { BookReadOnlyView } from './components/workspace/BookReadOnlyView';
 import { SettingsSheet } from './components/settings/SettingsSheet';
 
 export default function App() {
@@ -24,6 +25,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<MainTab>('reading');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
+  const [bookViewMode, setBookViewMode] = useState<'edit' | 'readonly'>('edit');
   const [addBookOpen, setAddBookOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<string>('');
@@ -78,10 +80,11 @@ export default function App() {
   }, [toast]);
 
   // Support Android back gesture / browser back button cleanly when inside a book workspace
-  const openBook = useCallback((bookId: string) => {
+  const openBook = useCallback((bookId: string, mode: 'edit' | 'readonly' = 'edit') => {
     setSelectedBookId(bookId);
+    setBookViewMode(mode);
     try {
-      window.history.pushState({ bookId }, '');
+      window.history.pushState({ bookId, mode }, '');
     } catch {
       // Ignore history errors
     }
@@ -125,21 +128,32 @@ export default function App() {
   return (
     <div className="min-h-full bg-[#FAF8F4] dark:bg-[#121417] text-stone-900 dark:text-zinc-100">
       {selectedBook ? (
-        <BookWorkspace
-          book={selectedBook}
-          bookAiLogs={selectedBookAiLogs}
-          settings={store.settings}
-          onBack={closeBook}
-          onUpdateBook={store.updateBook}
-          onDeleteBook={store.deleteBook}
-          onCompleteBook={store.completeBook}
-          onDropBook={store.dropBook}
-          onResumeBook={store.resumeBook}
-          onSaveAiLog={store.saveAiLog}
-          onDeleteAiLog={store.deleteAiLog}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onToast={showToast}
-        />
+        bookViewMode === 'readonly' ? (
+          <BookReadOnlyView
+            book={selectedBook}
+            bookAiLogs={selectedBookAiLogs}
+            onBack={closeBook}
+            onEdit={() => setBookViewMode('edit')}
+            onResumeBook={handleResumeWithToast}
+            onToast={showToast}
+          />
+        ) : (
+          <BookWorkspace
+            book={selectedBook}
+            bookAiLogs={selectedBookAiLogs}
+            settings={store.settings}
+            onBack={closeBook}
+            onUpdateBook={store.updateBook}
+            onDeleteBook={store.deleteBook}
+            onCompleteBook={store.completeBook}
+            onDropBook={store.dropBook}
+            onResumeBook={store.resumeBook}
+            onSaveAiLog={store.saveAiLog}
+            onDeleteAiLog={store.deleteAiLog}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onToast={showToast}
+          />
+        )
       ) : (
         <div className="max-w-lg mx-auto min-h-full flex flex-col">
           {/* Top App Bar */}
@@ -212,7 +226,7 @@ export default function App() {
               <ArchiveTab
                 books={store.books}
                 aiLogs={store.aiLogs}
-                onSelectBook={openBook}
+                onSelectBook={(id) => openBook(id, 'readonly')}
                 onResumeBook={handleResumeWithToast}
               />
             )}

@@ -104,3 +104,34 @@ export const StarRatingBadge: React.FC<{ rating: number | null }> = ({ rating })
     </span>
   );
 };
+
+export const StarRatingRow: React.FC<{ rating: number | null; size?: 'xs' | 'sm' }> = ({
+  rating,
+  size = 'xs',
+}) => {
+  const value = rating ?? 0;
+  const iconCls = size === 'sm' ? 'w-4 h-4' : 'w-3 h-3';
+  const wrapCls = size === 'sm' ? 'w-4 h-4' : 'w-3 h-3';
+  return (
+    <div className="flex items-center gap-[1px]" aria-label={rating != null ? `${rating.toFixed(1)}점` : '별점 없음'}>
+      {[1, 2, 3, 4, 5].map((idx) => {
+        const full = value >= idx;
+        const half = !full && value >= idx - 0.5;
+        return (
+          <div key={idx} className={`relative ${wrapCls} shrink-0`}>
+            <Star
+              className={`${iconCls} ${
+                full ? 'fill-amber-400 text-amber-400' : 'fill-stone-200 text-stone-200 dark:fill-zinc-700 dark:text-zinc-700'
+              }`}
+            />
+            {half && (
+              <div className="absolute inset-0 overflow-hidden [clip-path:inset(0_50%_0_0)]">
+                <Star className={`${iconCls} fill-amber-400 text-amber-400`} />
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+};

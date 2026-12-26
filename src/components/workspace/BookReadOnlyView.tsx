@@ -1,0 +1,435 @@
+import React, { useState } from 'react';
+import {
+  ArrowLeft,
+  BookmarkX,
+  BookMarked,
+  BookText,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Edit3,
+  FileText,
+  Heart,
+  ListChecks,
+  Quote,
+  RotateCcw,
+  Sparkles,
+  Users,
+} from 'lucide-react';
+import { ReadingAiLog, ReadingBook } from '../../types/reading';
+import {
+  buildOneClickReviewText,
+  diffDaysInclusive,
+  formatKoreanDate,
+} from '../../utils/readingUtils';
+import { BookCover } from '../common/BookCover';
+import { StarRatingRow } from '../common/StarRating';
+
+interface BookReadOnlyViewProps {
+  book: ReadingBook;
+  bookAiLogs: ReadingAiLog[];
+  onBack: () => void;
+  onEdit: () => void;
+  onResumeBook: (bookId: string) => void;
+  onToast: (msg: string) => void;
+}
+
+export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
+  book,
+  bookAiLogs,
+  onBack,
+  onEdit,
+  onResumeBook,
+  onToast,
+}) => {
+  const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
+
+  const handleCopyReview = async () => {
+    const formatted = buildOneClickReviewText(book, bookAiLogs);
+    try {
+      await navigator.clipboard.writeText(formatted);
+      onToast('감상문과 AI 토론 인사이트를 클립보드에 복사했어요!');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = formatted;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      onToast('감상문과 AI 토론 인사이트를 복사했어요!');
+    }
+  };
+
+  const completedDays =
+    book.status === 'completed' ? diffDaysInclusive(book.startDate, book.endDate) : null;
+  const sortedChapters = book.chapters.slice().sort((a, b) => a.order - b.order);
+  const filledChapters = sortedChapters.filter(
+    (c) => c.summary.trim() || c.thoughts.trim()
+  );
+  const sortedAiLogs = bookAiLogs.slice().sort((a, b) => b.createdAt - a.createdAt);
+
+  const hasAnyNotes =
+    (book.type === 'literature'
+      ? book.characters.length > 0 ||
+        book.events.length > 0 ||
+        Boolean(book.fullPlot.trim()) ||
+        Boolean(book.review.trim())
+      : filledChapters.length > 0 || Boolean(book.review.trim())) ||
+    book.quotes.length > 0 ||
+    sortedAiLogs.length > 0;
+
+  return (
+    <div className="min-h-full bg-[#FAF8F4] dark:bg-[#121417] pb-16">
+      {/* Sticky Top Bar */}
+      <header className="sticky top-0 z-30 pt-safe bg-[#FAF8F4]/92 dark:bg-[#121417]/92 backdrop-blur-md border-b border-stone-200/70 dark:border-zinc-800/80">
+        <div className="h-12 px-2.5 flex items-center justify-between gap-2 max-w-lg mx-auto">
+          <button
+            type="button"
+            onClick={onBack}
+            className="p-2 -ml-1 rounded-full hover:bg-stone-200/70 dark:hover:bg-zinc-800 active:scale-95 transition flex items-center gap-1 text-stone-700 dark:text-zinc-200 shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+            <span className="text-xs font-bold whitespace-nowrap">보관함</span>
+          </button>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleCopyReview}
+              className="px-2.5 py-1.5 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-200 text-xs font-bold flex items-center gap-1 active:scale-95 transition whitespace-nowrap"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              복사
+            </button>
+            <button
+              type="button"
+              onClick={onEdit}
+              className="px-3 py-1.5 rounded-full bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center gap-1 active:scale-95 transition whitespace-nowrap"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              편집
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-lg mx-auto px-2.5 pt-3 space-y-3">
+        {/* Book Summary Hero (Read-Only) */}
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-4 shadow-sm">
+          <div className="flex items-start gap-3.5">
+            <BookCover coverUrl={book.coverUrl} title={book.title} type={book.type} size="lg" />
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {book.status === 'completed' && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
+                    완독
+                  </span>
+                )}
+                {book.status === 'dropped' && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300">
+                    중도포기
+                  </span>
+                )}
+                {book.status === 'reading' && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-950/80 dark:text-sky-300">
+                    독서중
+                  </span>
+                )}
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-400">
+                  {book.genre}
+                </span>
+              </div>
+
+              <h1 className="text-base font-extrabold text-stone-900 dark:text-zinc-100 mt-1.5 leading-snug break-keep">
+                {book.title}
+              </h1>
+              <p className="text-xs text-stone-500 dark:text-zinc-400 mt-1">
+                {book.author || '저자 미상'}
+                {book.publisher ? ` · ${book.publisher}` : ''}
+                {book.totalPages ? ` · ${book.totalPages}p` : ''}
+              </p>
+
+              {/* Star Rating Row */}
+              <div className="mt-2.5 flex items-center gap-2">
+                <StarRatingRow rating={book.rating} size="sm" />
+                <span className="text-xs font-bold tabular-nums text-amber-600 dark:text-amber-400">
+                  {book.rating != null ? `${book.rating.toFixed(1)} / 5.0` : '별점 미부여'}
+                </span>
+              </div>
+
+              {/* Dates */}
+              <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-2">
+                {book.status === 'completed'
+                  ? `${formatKoreanDate(book.startDate)} ~ ${formatKoreanDate(book.endDate)} (${completedDays}일 만에 완독)`
+                  : book.status === 'dropped'
+                    ? `${formatKoreanDate(book.startDate)} ~ ${formatKoreanDate(book.droppedDate)}`
+                    : `${formatKoreanDate(book.startDate)} 시작 · D+${diffDaysInclusive(book.startDate)}`}
+              </p>
+            </div>
+          </div>
+
+          {book.status === 'dropped' && (
+            <div className="mt-3.5 p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900 dark:text-amber-200">
+                <BookmarkX className="w-3.5 h-3.5 shrink-0" />
+                <span>중단 지점: {book.droppedPoint || '미기재'}</span>
+              </div>
+              {book.droppedReason.trim() && (
+                <p className="text-xs text-stone-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                  {book.droppedReason.trim()}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => onResumeBook(book.id)}
+                className="w-full py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                다시 읽기 (독서중으로 복귀)
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* Empty State */}
+        {!hasAnyNotes && (
+          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-8 text-center space-y-3">
+            <p className="text-sm font-bold text-stone-700 dark:text-zinc-200">
+              아직 작성된 독서 기록이 없어요
+            </p>
+            <p className="text-xs text-stone-400 dark:text-zinc-500">
+              상단 [편집] 버튼을 눌러 기록을 남겨 보세요.
+            </p>
+            <button
+              type="button"
+              onClick={onEdit}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-600 text-white text-xs font-bold"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              기록 작성하기
+            </button>
+          </section>
+        )}
+
+        {/* Literature Read-Only Records */}
+        {book.type === 'literature' && (
+          <>
+            {book.characters.length > 0 && (
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-brand-600 dark:text-emerald-400" />
+                  <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                    등장인물 ({book.characters.length})
+                  </h2>
+                </div>
+                <div className="space-y-2">
+                  {book.characters.map((ch) => (
+                    <div
+                      key={ch.id}
+                      className="p-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950/70 border border-stone-200/60 dark:border-zinc-800"
+                    >
+                      <p className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                        {ch.name}
+                      </p>
+                      {ch.role && (
+                        <p className="text-xs text-stone-600 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                          {ch.role}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {book.events.length > 0 && (
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <ListChecks className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                  <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                    주요 사건 로그 ({book.events.length})
+                  </h2>
+                </div>
+                <div className="space-y-2">
+                  {book.events.map((ev, idx) => (
+                    <div
+                      key={ev.id}
+                      className="p-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950/70 border border-stone-200/60 dark:border-zinc-800 flex items-start gap-2.5"
+                    >
+                      <span className="shrink-0 mt-0.5 text-[11px] font-bold px-2 py-0.5 rounded-lg bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300">
+                        {ev.location || `#${idx + 1}`}
+                      </span>
+                      <p className="text-sm text-stone-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                        {ev.summary}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {book.fullPlot.trim() && (
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2">
+                <div className="flex items-center gap-2">
+                  <BookText className="w-4 h-4 text-brand-600 dark:text-emerald-400" />
+                  <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                    전체 줄거리
+                  </h2>
+                </div>
+                <p className="text-sm text-stone-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                  {book.fullPlot.trim()}
+                </p>
+              </section>
+            )}
+
+            {book.review.trim() && (
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2">
+                <div className="flex items-center gap-2">
+                  <Heart className="w-4 h-4 text-rose-500" />
+                  <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">나의 감상</h2>
+                </div>
+                <p className="text-sm text-stone-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                  {book.review.trim()}
+                </p>
+              </section>
+            )}
+          </>
+        )}
+
+        {/* Non-Fiction Read-Only Records */}
+        {book.type === 'nonfiction' && (
+          <>
+            {filledChapters.length > 0 && (
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-3">
+                <div className="flex items-center gap-2">
+                  <BookMarked className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                  <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                    챕터별 요약 및 단상 ({filledChapters.length})
+                  </h2>
+                </div>
+                <div className="space-y-2.5">
+                  {filledChapters.map((ch, idx) => (
+                    <div
+                      key={ch.id}
+                      className="p-3 rounded-xl bg-stone-50 dark:bg-zinc-950/70 border border-stone-200/60 dark:border-zinc-800 space-y-1.5"
+                    >
+                      <h3 className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300">
+                        {idx + 1}. {ch.title}
+                      </h3>
+                      {ch.summary.trim() && (
+                        <p className="text-sm text-stone-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                          {ch.summary.trim()}
+                        </p>
+                      )}
+                      {ch.thoughts.trim() && (
+                        <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed whitespace-pre-wrap pt-1 border-t border-stone-200/60 dark:border-zinc-800">
+                          💭 {ch.thoughts.trim()}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {book.review.trim() && (
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2">
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                  <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                    최종 전체 요약 & 감상
+                  </h2>
+                </div>
+                <p className="text-sm text-stone-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                  {book.review.trim()}
+                </p>
+              </section>
+            )}
+          </>
+        )}
+
+        {/* Shared Quotes */}
+        {book.quotes.length > 0 && (
+          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <Quote className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                인상 깊은 문장 ({book.quotes.length})
+              </h2>
+            </div>
+            <div className="space-y-2">
+              {book.quotes.map((q) => (
+                <div
+                  key={q.id}
+                  className="p-3 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border-l-4 border-amber-400 dark:border-amber-600"
+                >
+                  <p className="text-sm text-stone-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                    “{q.text}”
+                  </p>
+                  {(q.page || q.memo) && (
+                    <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-1">
+                      {q.page ? `p.${q.page}` : ''}
+                      {q.page && q.memo ? ' · ' : ''}
+                      {q.memo || ''}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Saved AI Discussion Logs */}
+        {sortedAiLogs.length > 0 && (
+          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+              <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                AI 독서 토론 기록 ({sortedAiLogs.length})
+              </h2>
+            </div>
+            <div className="space-y-2">
+              {sortedAiLogs.map((log) => {
+                const isOpen = expandedLogId === log.id;
+                return (
+                  <div
+                    key={log.id}
+                    className="rounded-xl bg-violet-50/60 dark:bg-violet-950/25 border border-violet-200/70 dark:border-violet-900/50 overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setExpandedLogId(isOpen ? null : log.id)}
+                      className="w-full p-3 text-left flex items-start justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-bold text-violet-700 dark:text-violet-300">
+                          {new Date(log.createdAt).toLocaleDateString('ko-KR')} ·{' '}
+                          {log.persona === 'warm_partner' ? '다정한 파트너' : '날카로운 질문자'}
+                        </span>
+                        <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100 mt-0.5">
+                          {log.summaryTitle}
+                        </h3>
+                      </div>
+                      {isOpen ? (
+                        <ChevronUp className="w-4 h-4 text-stone-400 shrink-0 mt-1" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-stone-400 shrink-0 mt-1" />
+                      )}
+                    </button>
+                    {isOpen && (
+                      <div className="px-3 pb-3 pt-1 border-t border-violet-200/50 dark:border-violet-900/40">
+                        <p className="text-xs text-stone-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                          {log.summaryBody}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+};

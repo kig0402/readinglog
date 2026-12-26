@@ -96,16 +96,22 @@ export interface ReadingAiLog {
 
 export interface ReadingSettings {
   theme: ThemeMode;
-  aladinTtbKey: string;
+  yes24ApiKey: string;
   geminiApiKey: string;
-  aladinProxyUrl: string;
+  bookSearchProxyUrl: string;
+  // Legacy fields kept optional for backward compatibility with existing Firestore docs
+  aladinTtbKey?: string;
+  aladinProxyUrl?: string;
   defaultPersona: AiPersona;
   defaultSpoilerFree: boolean;
   customGenres: string[];
   updatedAt: number;
 }
 
-export interface AladinBookItem {
+export type BookSearchSource = 'yes24' | 'google';
+
+export interface BookSearchItem {
+  source: BookSearchSource;
   title: string;
   author: string;
   publisher: string;
@@ -113,13 +119,14 @@ export interface AladinBookItem {
   description: string;
   isbn: string;
   isbn13: string;
-  itemId: number;
+  itemId: string;
   cover: string;
   categoryName: string;
   genre: string;
   suggestedType: BookType;
   totalPages: number | null;
   rawToc: string;
+  productUrl?: string;
 }
 
 export interface ReadingBackupPayload {
@@ -149,9 +156,9 @@ export const DEFAULT_GENRES = [
 
 export const DEFAULT_SETTINGS: ReadingSettings = {
   theme: 'system',
-  aladinTtbKey: '',
+  yes24ApiKey: '',
   geminiApiKey: '',
-  aladinProxyUrl: '',
+  bookSearchProxyUrl: '',
   defaultPersona: 'warm_partner',
   defaultSpoilerFree: true,
   customGenres: [],
@@ -162,6 +169,7 @@ declare global {
   interface Window {
     ReadingLogNative?: {
       httpGet?: (url: string, callbackId: string) => void;
+      httpGetWithHeaders?: (url: string, headersJson: string, callbackId: string) => void;
       saveTextFile?: (filename: string, mimeType: string, content: string) => boolean;
       setSystemTheme?: (isDark: boolean, bgHex: string) => void;
       isNativeApp?: () => boolean;

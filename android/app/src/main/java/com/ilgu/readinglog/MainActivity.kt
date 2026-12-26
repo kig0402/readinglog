@@ -321,10 +321,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         /**
-         * CORS-free Native HTTPS fetch restricted strictly to Aladin Open API host.
+         * CORS-free Native HTTPS fetch restricted strictly to allowed book API hosts.
          */
         @JavascriptInterface
         fun httpGet(rawUrl: String, callbackId: String) {
+            httpGetWithHeaders(rawUrl, "{}", callbackId)
+        }
+
+        @JavascriptInterface
+        fun httpGetWithHeaders(rawUrl: String, headersJson: String, callbackId: String) {
             httpExecutor.execute {
                 var ok = false
                 var body = ""
@@ -332,7 +337,13 @@ class MainActivity : AppCompatActivity() {
                     val normalized = rawUrl.replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "https://")
                     val parsedUri = URI(normalized)
                     val host = parsedUri.host?.lowercase().orEmpty()
-                    if (host != "www.aladin.co.kr" && host != "aladin.co.kr") {
+                    val allowedHosts = setOf(
+                        "apis.yes24.com",
+                        "www.googleapis.com",
+                        "www.aladin.co.kr",
+                        "aladin.co.kr"
+                    )
+                    if (host !in allowedHosts) {
                         throw SecurityException("허용되지 않은 API 호스트입니다: $host")
                     }
 
@@ -340,8 +351,24 @@ class MainActivity : AppCompatActivity() {
                         requestMethod = "GET"
                         connectTimeout = 10000
                         readTimeout = 12000
-                        setRequestProperty("Accept", "application/json, text/javascript, */*")
-                        setRequestProperty("User-Agent", "ReadingLogAndroid/1.0")
+                        setRequestProperty("Accept", "application/json, */*")
+                        setRequestProperty("User-Agent", "ReadingLogAndroid/1.1")
+                    }
+
+                    if (headersJson.isNotBlank()) {
+                        try {
+                            val headerObj = JSONObject(headersJson)
+                            val keys = headerObj.keys()
+                            while (keys.hasNext()) {
+                                val k = keys.next()
+                                val v = headerObj.optString(k, "")
+                                if (k.isNotBlank() && v.isNotBlank()) {
+                                    conn.setRequestProperty(k, v)
+                                }
+                            }
+                        } catch (_: Exception) {
+                            // Ignore malformed header JSON
+                        }
                     }
 
                     val code = conn.responseCode

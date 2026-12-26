@@ -30,7 +30,7 @@ import {
   logoutFirebase,
   registerWithEmail,
 } from '../../services/firebase';
-import { testAladinKey } from '../../services/aladin';
+import { testYes24ApiKey } from '../../services/bookSearch';
 import { testGeminiApiKey } from '../../services/gemini';
 import { exportReadingBackup, parseBackupJson } from '../../services/backup';
 import { SyncStatus } from '../../hooks/useReadingStore';
@@ -71,12 +71,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [authError, setAuthError] = useState('');
   const [syncBusy, setSyncBusy] = useState(false);
 
-  const [ttbDraft, setTtbDraft] = useState(settings.aladinTtbKey);
-  const [geminiDraft, setGeminiDraft] = useState(settings.geminiApiKey);
-  const [proxyDraft, setProxyDraft] = useState(settings.aladinProxyUrl || '');
-  const [showTtb, setShowTtb] = useState(false);
+  const [yes24Draft, setYes24Draft] = useState(settings.yes24ApiKey || '');
+  const [geminiDraft, setGeminiDraft] = useState(settings.geminiApiKey || '');
+  const [proxyDraft, setProxyDraft] = useState(settings.bookSearchProxyUrl || '');
+  const [showYes24, setShowYes24] = useState(false);
   const [showGemini, setShowGemini] = useState(false);
-  const [testingAladin, setTestingAladin] = useState(false);
+  const [testingYes24, setTestingYes24] = useState(false);
   const [testingGemini, setTestingGemini] = useState(false);
 
   const [pendingRestore, setPendingRestore] = useState<ReadingBackupPayload | null>(null);
@@ -86,13 +86,13 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   // Sync drafts when settings change from cloud
   React.useEffect(() => {
     if (open) {
-      setTtbDraft(settings.aladinTtbKey);
-      setGeminiDraft(settings.geminiApiKey);
-      setProxyDraft(settings.aladinProxyUrl || '');
+      setYes24Draft(settings.yes24ApiKey || '');
+      setGeminiDraft(settings.geminiApiKey || '');
+      setProxyDraft(settings.bookSearchProxyUrl || '');
     }
-  }, [open, settings.aladinTtbKey, settings.geminiApiKey, settings.aladinProxyUrl]);
+  }, [open, settings.yes24ApiKey, settings.geminiApiKey, settings.bookSearchProxyUrl]);
 
-  const isNative = Boolean(window.ReadingLogNative?.httpGet);
+  const isNative = Boolean(window.ReadingLogNative?.httpGetWithHeaders);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -135,9 +135,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
   const handleSaveKeys = () => {
     onUpdateSettings({
-      aladinTtbKey: ttbDraft.trim(),
+      yes24ApiKey: yes24Draft.trim(),
       geminiApiKey: geminiDraft.trim(),
-      aladinProxyUrl: proxyDraft.trim(),
+      bookSearchProxyUrl: proxyDraft.trim(),
     });
     onToast(
       user
@@ -146,19 +146,19 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     );
   };
 
-  const handleTestAladin = async () => {
-    if (!ttbDraft.trim()) {
-      onToast('알라딘 TTBKey를 먼저 입력해 주세요.');
+  const handleTestYes24 = async () => {
+    if (!yes24Draft.trim()) {
+      onToast('예스24 API Key를 먼저 입력해 주세요.');
       return;
     }
-    setTestingAladin(true);
+    setTestingYes24(true);
     try {
-      await testAladinKey(ttbDraft.trim(), proxyDraft.trim());
-      onToast('알라딘 Open API 연결 성공!');
+      await testYes24ApiKey(yes24Draft.trim(), proxyDraft.trim());
+      onToast('예스24 Open API 연결 성공!');
     } catch (err) {
-      onToast((err as Error).message || '알라딘 API 연결 실패');
+      onToast((err as Error).message || '예스24 API 연결 실패');
     } finally {
-      setTestingAladin(false);
+      setTestingYes24(false);
     }
   };
 
@@ -358,48 +358,61 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               </h3>
             </div>
             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-brand-50 dark:bg-emerald-950/60 text-brand-700 dark:text-emerald-300">
-              {isNative ? 'Android 네이티브 호출' : '웹 JSONP 모드'}
+              {isNative ? 'Android 네이티브 호출' : '웹 모드'}
             </span>
           </div>
 
           <div className="space-y-3">
-            {/* Aladin TTBKey */}
+            {/* YES24 Open API Key */}
             <div className="space-y-1">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
-                  알라딘 Open API (TTBKey)
+                  예스24 Open API Key (선택 · 목차/국내도서)
                 </label>
                 <button
                   type="button"
-                  disabled={testingAladin}
-                  onClick={handleTestAladin}
-                  className="text-[11px] font-semibold text-brand-600 dark:text-emerald-400"
+                  disabled={testingYes24}
+                  onClick={handleTestYes24}
+                  className="text-[11px] font-semibold text-brand-600 dark:text-emerald-400 shrink-0"
                 >
-                  {testingAladin ? '테스트 중…' : '연결 테스트'}
+                  {testingYes24 ? '테스트 중…' : '연결 테스트'}
                 </button>
               </div>
               <div className="relative">
                 <input
-                  type={showTtb ? 'text' : 'password'}
-                  value={ttbDraft}
-                  onChange={(e) => setTtbDraft(e.target.value)}
-                  placeholder="ttb..."
+                  type={showYes24 ? 'text' : 'password'}
+                  value={yes24Draft}
+                  onChange={(e) => setYes24Draft(e.target.value)}
+                  placeholder="yk_live_... (미입력 시 Google Books로 자동 검색)"
                   className="w-full pl-3 pr-10 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm"
                 />
                 <button
                   type="button"
-                  onClick={() => setShowTtb((v) => !v)}
+                  onClick={() => setShowYes24((v) => !v)}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400"
-                  aria-label="TTBKey 보기 전환"
+                  aria-label="예스24 키 보기 전환"
                 >
-                  {showTtb ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showYes24 ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
+              </div>
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-stone-400 dark:text-zinc-500">
+                  키가 없어도 Google Books로 바로 검색 가능
+                </span>
+                <a
+                  href="https://developers.yes24.com/docs/apikey"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sky-600 dark:text-sky-400 font-semibold underline"
+                >
+                  무료 키 발급 ↗
+                </a>
               </div>
             </div>
 
             {/* Gemini API Key */}
             <div className="space-y-1">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
                   Gemini API 키 (토론 · 목차 정제 · OCR)
                 </label>
@@ -407,7 +420,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   type="button"
                   disabled={testingGemini}
                   onClick={handleTestGemini}
-                  className="text-[11px] font-semibold text-violet-600 dark:text-violet-400"
+                  className="text-[11px] font-semibold text-violet-600 dark:text-violet-400 shrink-0"
                 >
                   {testingGemini ? '테스트 중…' : '연결 테스트'}
                 </button>
@@ -429,19 +442,29 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   {showGemini ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              <div className="flex items-center justify-end text-[11px]">
+                <a
+                  href="https://aistudio.google.com/apikey"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-violet-600 dark:text-violet-400 font-semibold underline"
+                >
+                  AI Studio에서 키 확인/발급 ↗
+                </a>
+              </div>
             </div>
 
-            {/* Optional Web Proxy URL (only needed if web browser blocks JSONP) */}
+            {/* Optional Web Proxy URL */}
             {!isNative && (
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
-                  (선택) 웹 브라우저용 알라딘 프록시 URL
+                  (선택) 웹 브라우저용 예스24 프록시 URL
                 </label>
                 <input
                   type="url"
                   value={proxyDraft}
                   onChange={(e) => setProxyDraft(e.target.value)}
-                  placeholder="비워두면 공식 JSONP 사용 · Android 앱은 자동 네이티브 호출"
+                  placeholder="Android 앱에서는 자동으로 네이티브 직접 호출"
                   className="w-full px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-xs"
                 />
               </div>

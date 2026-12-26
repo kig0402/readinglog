@@ -190,10 +190,10 @@ export function useReadingStore() {
               ...DEFAULT_SETTINGS,
               ...prev,
               ...cloudSettings,
-              aladinTtbKey:
-                cloudSettings.aladinTtbKey !== undefined
-                  ? cloudSettings.aladinTtbKey
-                  : prev.aladinTtbKey,
+              yes24ApiKey:
+                cloudSettings.yes24ApiKey !== undefined
+                  ? cloudSettings.yes24ApiKey
+                  : prev.yes24ApiKey,
               geminiApiKey:
                 cloudSettings.geminiApiKey !== undefined
                   ? cloudSettings.geminiApiKey
@@ -213,7 +213,7 @@ export function useReadingStore() {
     // If user already typed settings/API keys before logging in and cloud doc doesn't exist yet
     if (
       settingsRef.current.updatedAt > 0 &&
-      (settingsRef.current.aladinTtbKey || settingsRef.current.geminiApiKey)
+      (settingsRef.current.yes24ApiKey || settingsRef.current.geminiApiKey)
     ) {
       saveReadingSettingsCloud(uid, settingsRef.current).catch(console.warn);
     }

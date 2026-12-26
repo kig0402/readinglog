@@ -181,7 +181,7 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
                 ) : (
                   <Sparkles className="w-3.5 h-3.5" />
                 )}
-                알라딘 목차 → AI 정제
+                불러온 목차 → AI 정제
               </button>
             )}
 
@@ -254,7 +254,7 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
 
           {sortedChapters.length === 0 ? (
             <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-dashed border-stone-200 dark:border-zinc-800 text-center text-xs text-stone-400 dark:text-zinc-500 leading-relaxed">
-              위 버튼으로 알라딘 목차를 정제하거나 목차 사진을 촬영해 보세요.
+              위 버튼으로 불러온 목차를 AI로 정제하거나 목차 사진을 촬영해 보세요.
               <br />
               큰 챕터별 아코디언 요약 칸이 자동으로 만들어집니다.
             </div>

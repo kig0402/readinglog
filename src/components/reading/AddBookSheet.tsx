@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Camera,
   Check,
+  ExternalLink,
   Loader2,
   PenLine,
   Search,
@@ -10,14 +11,19 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
-  AladinBookItem,
+  BookSearchItem,
+  BookSearchSource,
   BookType,
   ChapterNote,
   DEFAULT_GENRES,
   ReadingBook,
   ReadingSettings,
 } from '../../types/reading';
-import { lookupAladinBook, searchAladinBooks } from '../../services/aladin';
+import {
+  enrichYes24BookDetail,
+  searchGoogleBooks,
+  searchYes24Books,
+} from '../../services/bookSearch';
 import { extractChaptersFromImage, refineTocToChapters } from '../../services/gemini';
 import { fileToCompressedBase64, generateId, todayDateKey } from '../../utils/readingUtils';
 import { BottomSheet } from '../layout/BottomSheet';
@@ -40,13 +46,20 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
   onOpenSettings,
   onToast,
 }) => {
-  const [mode, setMode] = useState<'aladin' | 'manual'>('aladin');
+  const hasYes24Key = Boolean(settings.yes24ApiKey?.trim());
+  const [mode, setMode] = useState<'search' | 'manual'>('search');
+  const [searchSource, setSearchSource] = useState<BookSearchSource>(
+    hasYes24Key ? 'yes24' : 'google'
+  );
   const [query, setQuery] = useState('');
-  const [queryType, setQueryType] = useState<'Keyword' | 'Title' | 'Author' | 'ISBN'>('Keyword');
+  const [yes24Category, setYes24Category] = useState<'BOOK' | 'FOREIGN' | 'EBOOK' | 'ALL'>('BOOK');
+  const [googleQueryType, setGoogleQueryType] = useState<'Keyword' | 'Title' | 'Author' | 'ISBN'>(
+    'Keyword'
+  );
   const [searching, setSearching] = useState(false);
   const [lookingUpId, setLookingUpId] = useState<string | null>(null);
   const [searchError, setSearchError] = useState('');
-  const [results, setResults] = useState<AladinBookItem[]>([]);
+  const [results, setResults] = useState<BookSearchItem[]>([]);
 
   // Book draft form
   const [step, setStep] = useState<'search' | 'confirm'>('search');
@@ -65,6 +78,12 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
   const [refineLoading, setRefineLoading] = useState(false);
 
   const ocrInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setSearchSource(settings.yes24ApiKey?.trim() ? 'yes24' : 'google');
+    }
+  }, [open, settings.yes24ApiKey]);
 
   const allGenres = Array.from(new Set([...DEFAULT_GENRES, ...(settings.customGenres || [])]));
 
@@ -91,53 +110,57 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
     onClose();
   };
 
-  const handleSearch = async (e?: React.FormEvent) => {
-    e?.preventDefault();
+  const runSearch = async (targetSource: BookSearchSource) => {
     if (!query.trim()) return;
     setSearchError('');
     setSearching(true);
     try {
-      const items = await searchAladinBooks(
-        settings.aladinTtbKey,
-        query,
-        queryType,
-        settings.aladinProxyUrl
-      );
+      const items =
+        targetSource === 'yes24'
+          ? await searchYes24Books(
+              settings.yes24ApiKey,
+              query,
+              yes24Category,
+              settings.bookSearchProxyUrl
+            )
+          : await searchGoogleBooks(query, googleQueryType);
+
       setResults(items);
       if (items.length === 0) {
-        setSearchError('검색 결과가 없습니다. 다른 키워드나 직접 입력을 이용해 보세요.');
+        setSearchError(
+          targetSource === 'yes24'
+            ? '예스24 검색 결과가 없습니다. Google Books로 검색하거나 직접 입력해 보세요.'
+            : 'Google Books 검색 결과가 없습니다. 다른 키워드나 직접 입력을 이용해 보세요.'
+        );
       }
     } catch (err) {
-      setSearchError((err as Error).message || '알라딘 검색 중 오류가 발생했습니다.');
+      setSearchError((err as Error).message || '도서 검색 중 오류가 발생했습니다.');
     } finally {
       setSearching(false);
     }
   };
 
-  const handleSelectAladinBook = async (item: AladinBookItem) => {
-    const itemKey = item.isbn13 || String(item.itemId) || item.title;
+  const handleSearchSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    await runSearch(searchSource);
+  };
+
+  const handleSelectBook = async (item: BookSearchItem) => {
+    const itemKey = item.isbn13 || item.itemId || item.title;
     setLookingUpId(itemKey);
     let detailed = item;
-    try {
-      const looked = await lookupAladinBook(
-        settings.aladinTtbKey,
-        item,
-        settings.aladinProxyUrl
-      );
-      if (looked) {
-        detailed = {
-          ...item,
-          ...looked,
-          cover: looked.cover || item.cover,
-          totalPages: looked.totalPages ?? item.totalPages,
-          rawToc: looked.rawToc || item.rawToc,
-        };
+    if (item.source === 'yes24' && settings.yes24ApiKey?.trim()) {
+      try {
+        detailed = await enrichYes24BookDetail(
+          settings.yes24ApiKey,
+          item,
+          settings.bookSearchProxyUrl
+        );
+      } catch {
+        // Fallback gracefully to search item
       }
-    } catch {
-      // Fallback gracefully to ItemSearch data
-    } finally {
-      setLookingUpId(null);
     }
+    setLookingUpId(null);
 
     setTitle(detailed.title);
     setAuthor(detailed.author);
@@ -155,7 +178,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
 
   const handleRefineToc = async () => {
     if (!rawToc.trim()) {
-      onToast('정제할 알라딘 목차 데이터가 없습니다. 사진 OCR이나 직접 추가를 이용해 주세요.');
+      onToast('정제할 목차 데이터가 없습니다. 목차 사진 OCR이나 직접 추가를 이용해 주세요.');
       return;
     }
     if (!settings.geminiApiKey.trim()) {
@@ -269,24 +292,24 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
       subtitle={
         step === 'confirm'
           ? '문학/비문학 템플릿을 선택하고 독서를 시작하세요'
-          : '알라딘 Open API로 검색하거나 직접 입력하세요'
+          : '예스24 또는 Google Books(키 불필요)로 검색하거나 직접 입력하세요'
       }
       maxHeightClass="max-h-[92vh]"
     >
-      {/* Mode switcher (when not on confirm step) */}
+      {/* Mode switcher */}
       {step === 'search' && (
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-stone-200/70 dark:bg-zinc-800/80 mb-4">
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-stone-200/70 dark:bg-zinc-800/80 mb-3.5">
           <button
             type="button"
-            onClick={() => setMode('aladin')}
+            onClick={() => setMode('search')}
             className={`py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5 transition ${
-              mode === 'aladin'
+              mode === 'search'
                 ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-zinc-100 shadow-sm'
                 : 'text-stone-500 dark:text-zinc-400'
             }`}
           >
             <Search className="w-4 h-4" />
-            알라딘 검색
+            도서 검색
           </button>
           <button
             type="button"
@@ -303,13 +326,46 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
         </div>
       )}
 
-      {/* Aladin Search Step */}
-      {mode === 'aladin' && step === 'search' && (
+      {/* Search Step */}
+      {mode === 'search' && step === 'search' && (
         <div className="space-y-3">
-          {!settings.aladinTtbKey.trim() && (
-            <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/50 flex items-center justify-between gap-3">
-              <div className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
-                알라딘 검색을 사용하려면 <b>TTBKey</b>를 설정해 주세요.
+          {/* Provider Switcher: YES24 vs Google Books */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSearchSource('yes24');
+                setSearchError('');
+              }}
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition ${
+                searchSource === 'yes24'
+                  ? 'bg-sky-50 dark:bg-sky-950/50 border-sky-500 text-sky-800 dark:text-sky-300'
+                  : 'bg-white dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-500 dark:text-zinc-400'
+              }`}
+            >
+              예스24 (목차·국내도서)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchSource('google');
+                setSearchError('');
+              }}
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition ${
+                searchSource === 'google'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-800 dark:text-emerald-300'
+                  : 'bg-white dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-500 dark:text-zinc-400'
+              }`}
+            >
+              Google Books (키 불필요)
+            </button>
+          </div>
+
+          {searchSource === 'yes24' && !hasYes24Key && (
+            <div className="p-3 rounded-2xl bg-sky-50/90 dark:bg-sky-950/35 border border-sky-200/80 dark:border-sky-800/50 flex items-center justify-between gap-2.5">
+              <div className="text-xs text-sky-900 dark:text-sky-200 leading-relaxed">
+                예스24 무료 <b>API Key</b>를 등록하면 목차·페이지까지 자동 입력됩니다. 키가 없다면{' '}
+                <b>Google Books</b>로 바로 검색하세요.
               </div>
               <button
                 type="button"
@@ -317,7 +373,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                   handleClose();
                   onOpenSettings();
                 }}
-                className="shrink-0 px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-semibold flex items-center gap-1"
+                className="shrink-0 px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-semibold flex items-center gap-1"
               >
                 <Settings className="w-3.5 h-3.5" />
                 설정
@@ -325,13 +381,17 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
             </div>
           )}
 
-          <form onSubmit={handleSearch} className="space-y-2.5">
+          <form onSubmit={handleSearchSubmit} className="space-y-2.5">
             <div className="flex gap-2">
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="책 제목, 작가 또는 ISBN 검색"
+                placeholder={
+                  searchSource === 'yes24'
+                    ? '책 제목, 작가 또는 ISBN-13 검색 (예스24)'
+                    : '책 제목, 작가 또는 ISBN 검색 (Google Books)'
+                }
                 className="flex-1 px-4 py-3 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm text-stone-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
               <button
@@ -348,76 +408,147 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {(
-                [
-                  ['Keyword', '통합'],
-                  ['Title', '제목'],
-                  ['Author', '작가'],
-                  ['ISBN', 'ISBN'],
-                ] as const
-              ).map(([qt, label]) => (
-                <button
-                  key={qt}
-                  type="button"
-                  onClick={() => setQueryType(qt)}
-                  className={`px-3 py-1 rounded-full text-xs font-medium transition ${
-                    queryType === qt
-                      ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                      : 'bg-stone-200/70 text-stone-600 dark:bg-zinc-800 dark:text-zinc-400'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            {searchSource === 'yes24' ? (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {(
+                  [
+                    ['BOOK', '국내도서'],
+                    ['FOREIGN', '외국도서'],
+                    ['EBOOK', '전자책'],
+                    ['ALL', '전체'],
+                  ] as const
+                ).map(([cat, label]) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setYes24Category(cat)}
+                    className={`px-3 py-1 rounded-full text-xs font-medium transition ${
+                      yes24Category === cat
+                        ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                        : 'bg-stone-200/70 text-stone-600 dark:bg-zinc-800 dark:text-zinc-400'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {(
+                  [
+                    ['Keyword', '통합'],
+                    ['Title', '제목'],
+                    ['Author', '작가'],
+                    ['ISBN', 'ISBN'],
+                  ] as const
+                ).map(([qt, label]) => (
+                  <button
+                    key={qt}
+                    type="button"
+                    onClick={() => setGoogleQueryType(qt)}
+                    className={`px-3 py-1 rounded-full text-xs font-medium transition ${
+                      googleQueryType === qt
+                        ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                        : 'bg-stone-200/70 text-stone-600 dark:bg-zinc-800 dark:text-zinc-400'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
           </form>
 
           {searchError && (
-            <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-xs text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-900/50">
-              {searchError}
+            <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-xs text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-900/50 space-y-2">
+              <p>{searchError}</p>
+              {searchSource === 'yes24' && query.trim() && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchSource('google');
+                    runSearch('google');
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                >
+                  Google Books로 바로 검색해 보기
+                </button>
+              )}
             </div>
           )}
 
           {results.length > 0 && (
             <div className="space-y-2.5 pt-1">
               <p className="text-xs text-stone-500 dark:text-zinc-400">
-                검색 결과 {results.length}건 · 선택하면 페이지 수와 목차를 불러옵니다
+                검색 결과 {results.length}건 · 선택하면 상세 정보
+                {searchSource === 'yes24' ? '(페이지·목차 포함)' : ''}를 불러옵니다
               </p>
               {results.map((item) => {
-                const key = item.isbn13 || String(item.itemId) || item.title;
-                const isBusy = lookingUpId === key;
+                const key = `${item.source}_${item.isbn13 || item.itemId || item.title}`;
+                const isBusy = lookingUpId === (item.isbn13 || item.itemId || item.title);
                 return (
                   <button
                     key={key}
                     type="button"
                     disabled={Boolean(lookingUpId)}
-                    onClick={() => handleSelectAladinBook(item)}
+                    onClick={() => handleSelectBook(item)}
                     className="w-full text-left p-3 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 hover:border-brand-500 flex items-start gap-3 active:scale-[0.99] transition"
                   >
-                    <BookCover coverUrl={item.cover} title={item.title} type={item.suggestedType} size="sm" />
+                    <BookCover
+                      coverUrl={item.cover}
+                      title={item.title}
+                      type={item.suggestedType}
+                      size="sm"
+                    />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
                         <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100 line-clamp-2 leading-snug">
                           {item.title}
                         </h3>
-                        {isBusy && <Loader2 className="w-4 h-4 animate-spin text-brand-600 shrink-0" />}
+                        {isBusy && (
+                          <Loader2 className="w-4 h-4 animate-spin text-brand-600 shrink-0" />
+                        )}
                       </div>
                       <p className="text-xs text-stone-600 dark:text-zinc-400 mt-1 truncate">
-                        {item.author}
+                        {item.author || '저자 미상'}
                       </p>
                       <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                        <span className="text-[11px] px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300">
-                          {item.publisher}
-                        </span>
+                        {item.publisher && (
+                          <span className="text-[11px] px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300">
+                            {item.publisher}
+                          </span>
+                        )}
                         <span className="text-[11px] px-2 py-0.5 rounded-md bg-brand-50 dark:bg-brand-700/20 text-brand-700 dark:text-emerald-300 font-medium">
                           {item.genre}
                         </span>
+                        {item.totalPages && (
+                          <span className="text-[11px] text-stone-400">{item.totalPages}p</span>
+                        )}
+                        {item.rawToc && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 font-semibold">
+                            목차 포함
+                          </span>
+                        )}
                       </div>
                     </div>
                   </button>
                 );
               })}
+
+              {searchSource === 'yes24' && (
+                <div className="pt-1 flex items-center justify-center gap-1 text-[11px] text-stone-400 dark:text-zinc-500">
+                  <span>도서 정보 제공:</span>
+                  <a
+                    href="https://www.yes24.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline inline-flex items-center gap-0.5 hover:text-stone-600"
+                  >
+                    예스24
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -432,11 +563,11 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
               onClick={() => setStep('search')}
               className="text-xs font-semibold text-brand-600 dark:text-emerald-400 underline underline-offset-2"
             >
-              ← 알라딘 검색 결과로 돌아가기
+              ← 검색 결과로 돌아가기
             </button>
           )}
 
-          {/* Book Type Selection (Prominent!) */}
+          {/* Book Type Selection */}
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
               도서 유형 선택 (기록 템플릿 결정)
@@ -600,7 +731,11 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                   비문학 큰 챕터(목차) 미리 준비 (선택)
                 </span>
                 <span className="text-[11px] text-indigo-600 dark:text-indigo-300">
-                  {chapters.length > 0 ? `${chapters.length}개 준비됨` : rawToc ? '알라딘 목차 있음' : '등록 후에도 가능'}
+                  {chapters.length > 0
+                    ? `${chapters.length}개 준비됨`
+                    : rawToc
+                      ? '예스24 목차 있음'
+                      : '등록 후에도 가능'}
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -616,7 +751,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                     ) : (
                       <Sparkles className="w-3.5 h-3.5" />
                     )}
-                    알라딘 목차 → AI 큰 챕터 정제
+                    불러온 목차 → AI 큰 챕터 정제
                   </button>
                 )}
                 <button

@@ -24,9 +24,9 @@ export function exportReadingBackup(
       defaultPersona: settings.defaultPersona,
       defaultSpoilerFree: settings.defaultSpoilerFree,
       customGenres: settings.customGenres,
-      aladinTtbKey: settings.aladinTtbKey,
+      yes24ApiKey: settings.yes24ApiKey,
       geminiApiKey: settings.geminiApiKey,
-      aladinProxyUrl: settings.aladinProxyUrl,
+      bookSearchProxyUrl: settings.bookSearchProxyUrl,
     },
   };
 

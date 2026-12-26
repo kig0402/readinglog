@@ -52,7 +52,7 @@ export const ReadingTab: React.FC<ReadingTabProps> = ({
             현재 읽고 있는 책이 없어요
           </h3>
           <p className="text-xs text-stone-500 dark:text-zinc-400 mt-1.5 leading-relaxed">
-            알라딘 도서 검색으로 표지·페이지·목차를 자동 불러오고
+            예스24·Google Books 검색으로 표지·페이지·목차를 자동 불러오고
             <br />
             문학/비문학 맞춤 템플릿으로 기록을 시작해 보세요.
           </p>

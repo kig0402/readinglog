@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.DS_Store
+*.local
+.env
+.env.*
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/*.p12
+android/app/*.jks
+android/app/*.keystore
+*.apk

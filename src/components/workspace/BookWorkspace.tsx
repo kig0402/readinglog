@@ -1,0 +1,640 @@
+import React, { useState } from 'react';
+import {
+  ArrowLeft,
+  BookmarkX,
+  CheckCircle2,
+  Copy,
+  Edit3,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import {
+  BookType,
+  DEFAULT_GENRES,
+  ReadingAiLog,
+  ReadingBook,
+  ReadingSettings,
+} from '../../types/reading';
+import {
+  buildOneClickReviewText,
+  diffDaysInclusive,
+  formatKoreanDate,
+  todayDateKey,
+} from '../../utils/readingUtils';
+import { BookCover } from '../common/BookCover';
+import { StarRatingBadge, StarRatingInput } from '../common/StarRating';
+import { BottomSheet } from '../layout/BottomSheet';
+import { LiteratureEditor } from './LiteratureEditor';
+import { NonFictionEditor } from './NonFictionEditor';
+import { AiDiscussionPanel } from './AiDiscussionPanel';
+
+interface BookWorkspaceProps {
+  book: ReadingBook;
+  bookAiLogs: ReadingAiLog[];
+  settings: ReadingSettings;
+  onBack: () => void;
+  onUpdateBook: (bookId: string, patch: Partial<ReadingBook>) => void;
+  onDeleteBook: (bookId: string) => void;
+  onCompleteBook: (bookId: string, endDate: string, rating: number) => void;
+  onDropBook: (
+    bookId: string,
+    payload: {
+      droppedDate: string;
+      droppedPoint: string;
+      droppedReason: string;
+      rating: number | null;
+    }
+  ) => void;
+  onResumeBook: (bookId: string) => void;
+  onSaveAiLog: (log: ReadingAiLog) => void;
+  onDeleteAiLog: (logId: string) => void;
+  onOpenSettings: () => void;
+  onToast: (msg: string) => void;
+}
+
+export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
+  book,
+  bookAiLogs,
+  settings,
+  onBack,
+  onUpdateBook,
+  onDeleteBook,
+  onCompleteBook,
+  onDropBook,
+  onResumeBook,
+  onSaveAiLog,
+  onDeleteAiLog,
+  onOpenSettings,
+  onToast,
+}) => {
+  const [section, setSection] = useState<'primary' | 'review' | 'ai'>('primary');
+
+  // Complete modal state
+  const [completeOpen, setCompleteOpen] = useState(false);
+  const [endDateDraft, setEndDateDraft] = useState(book.endDate || todayDateKey());
+  const [ratingDraft, setRatingDraft] = useState<number>(book.rating ?? 4.0);
+
+  // Drop modal state
+  const [dropOpen, setDropOpen] = useState(false);
+  const [droppedDateDraft, setDroppedDateDraft] = useState(book.droppedDate || todayDateKey());
+  const [droppedPointDraft, setDroppedPointDraft] = useState(book.droppedPoint || '');
+  const [droppedReasonDraft, setDroppedReasonDraft] = useState(book.droppedReason || '');
+  const [droppedRatingDraft, setDroppedRatingDraft] = useState<number | null>(book.rating);
+
+  // Edit book metadata modal state
+  const [editMetaOpen, setEditMetaOpen] = useState(false);
+  const [metaTitle, setMetaTitle] = useState(book.title);
+  const [metaAuthor, setMetaAuthor] = useState(book.author);
+  const [metaPublisher, setMetaPublisher] = useState(book.publisher);
+  const [metaGenre, setMetaGenre] = useState(book.genre);
+  const [metaType, setMetaType] = useState<BookType>(book.type);
+  const [metaStartDate, setMetaStartDate] = useState(book.startDate);
+  const [metaPages, setMetaPages] = useState(book.totalPages ? String(book.totalPages) : '');
+
+  const allGenres = Array.from(new Set([...DEFAULT_GENRES, ...(settings.customGenres || [])]));
+
+  const handleCopyReview = async () => {
+    const formatted = buildOneClickReviewText(book, bookAiLogs);
+    try {
+      await navigator.clipboard.writeText(formatted);
+      onToast('감상문과 AI 토론 인사이트를 클립보드에 복사했어요!');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = formatted;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      onToast('감상문과 AI 토론 인사이트를 복사했어요!');
+    }
+  };
+
+  const openCompleteSheet = () => {
+    setEndDateDraft(book.endDate || todayDateKey());
+    setRatingDraft(book.rating ?? 4.0);
+    setCompleteOpen(true);
+  };
+
+  const openDropSheet = () => {
+    setDroppedDateDraft(book.droppedDate || todayDateKey());
+    setDroppedPointDraft(book.droppedPoint || '');
+    setDroppedReasonDraft(book.droppedReason || '');
+    setDroppedRatingDraft(book.rating);
+    setDropOpen(true);
+  };
+
+  const openMetaSheet = () => {
+    setMetaTitle(book.title);
+    setMetaAuthor(book.author);
+    setMetaPublisher(book.publisher);
+    setMetaGenre(book.genre);
+    setMetaType(book.type);
+    setMetaStartDate(book.startDate);
+    setMetaPages(book.totalPages ? String(book.totalPages) : '');
+    setEditMetaOpen(true);
+  };
+
+  const handleSaveMeta = () => {
+    if (!metaTitle.trim()) return;
+    onUpdateBook(book.id, {
+      title: metaTitle.trim(),
+      author: metaAuthor.trim(),
+      publisher: metaPublisher.trim(),
+      genre: metaGenre,
+      type: metaType,
+      startDate: metaStartDate || book.startDate,
+      totalPages: metaPages ? Math.max(1, Number(metaPages) || 0) : null,
+    });
+    setEditMetaOpen(false);
+    onToast('도서 정보를 수정했어요.');
+  };
+
+  const handleDelete = () => {
+    if (window.confirm(`《${book.title}》의 모든 독서 기록과 AI 로그를 삭제할까요?`)) {
+      onDeleteBook(book.id);
+      onBack();
+      onToast('도서 기록을 삭제했습니다.');
+    }
+  };
+
+  const completedDays =
+    book.status === 'completed' ? diffDaysInclusive(book.startDate, book.endDate) : null;
+
+  return (
+    <div className="min-h-full bg-[#FAF8F4] dark:bg-[#121417] pb-16">
+      {/* Sticky Top Bar */}
+      <header className="sticky top-0 z-30 pt-safe bg-[#FAF8F4]/92 dark:bg-[#121417]/92 backdrop-blur-md border-b border-stone-200/70 dark:border-zinc-800/80">
+        <div className="h-12 px-3 flex items-center justify-between gap-2 max-w-lg mx-auto">
+          <button
+            type="button"
+            onClick={onBack}
+            className="p-2 -ml-1 rounded-full hover:bg-stone-200/70 dark:hover:bg-zinc-800 active:scale-95 transition flex items-center gap-1 text-stone-700 dark:text-zinc-200"
+          >
+            <ArrowLeft className="w-5 h-5" />
+            <span className="text-xs font-bold">목록</span>
+          </button>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleCopyReview}
+              className="px-3 py-1.5 rounded-full bg-brand-50 dark:bg-emerald-950/60 text-brand-700 dark:text-emerald-300 border border-brand-200/70 dark:border-emerald-900 text-xs font-bold flex items-center gap-1 active:scale-95 transition"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              감상문 복사
+            </button>
+            <button
+              type="button"
+              onClick={openMetaSheet}
+              className="p-2 rounded-full text-stone-500 hover:bg-stone-200/70 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              aria-label="도서 정보 수정"
+            >
+              <Edit3 className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-lg mx-auto px-4 pt-4 space-y-4">
+        {/* Book Hero Card */}
+        <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 shadow-sm space-y-3.5">
+          <div className="flex items-start gap-3.5">
+            <BookCover coverUrl={book.coverUrl} title={book.title} type={book.type} size="md" />
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span
+                  className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                    book.type === 'literature'
+                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
+                      : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
+                  }`}
+                >
+                  {book.type === 'literature' ? '문학 템플릿' : '비문학 템플릿'}
+                </span>
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-400">
+                  {book.genre}
+                </span>
+              </div>
+
+              <h1 className="text-base font-extrabold text-stone-900 dark:text-zinc-100 mt-1.5 leading-snug break-keep">
+                {book.title}
+              </h1>
+              <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                {book.author || '저자 미상'}
+                {book.publisher ? ` · ${book.publisher}` : ''}
+                {book.totalPages ? ` · ${book.totalPages}p` : ''}
+              </p>
+
+              <div className="mt-2 flex items-center gap-2 flex-wrap">
+                {book.status === 'reading' && (
+                  <span className="text-xs font-bold text-brand-700 dark:text-emerald-400">
+                    {formatKoreanDate(book.startDate)} 시작 · D+{diffDaysInclusive(book.startDate)}
+                  </span>
+                )}
+                {book.status === 'completed' && (
+                  <>
+                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                      {completedDays}일 만에 완독 ({formatKoreanDate(book.startDate)} ~{' '}
+                      {formatKoreanDate(book.endDate)})
+                    </span>
+                    <StarRatingBadge rating={book.rating} />
+                  </>
+                )}
+                {book.status === 'dropped' && (
+                  <>
+                    <span className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                      중도포기 ({formatKoreanDate(book.droppedDate)})
+                    </span>
+                    <StarRatingBadge rating={book.rating} />
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Status Actions */}
+          {book.status === 'reading' && (
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={openCompleteSheet}
+                className="py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                완독 처리
+              </button>
+              <button
+                type="button"
+                onClick={openDropSheet}
+                className="py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
+              >
+                <BookmarkX className="w-4 h-4" />
+                중도포기 처리
+              </button>
+            </div>
+          )}
+
+          {book.status === 'completed' && (
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={openCompleteSheet}
+                className="py-2 rounded-2xl bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-200 text-xs font-bold"
+              >
+                완독일 · 별점 수정
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onResumeBook(book.id);
+                  onToast('독서중 상태로 되돌렸어요.');
+                }}
+                className="py-2 rounded-2xl bg-brand-50 dark:bg-emerald-950/50 text-brand-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-center gap-1"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                다시 읽기
+              </button>
+            </div>
+          )}
+
+          {book.status === 'dropped' && (
+            <div className="p-3 rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                  중단 지점: {book.droppedPoint || '미기재'}
+                </span>
+                <button
+                  type="button"
+                  onClick={openDropSheet}
+                  className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 underline"
+                >
+                  포기 메모 수정
+                </button>
+              </div>
+              {book.droppedReason && (
+                <p className="text-xs text-stone-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                  {book.droppedReason}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  onResumeBook(book.id);
+                  onToast(`《${book.title}》 다시 읽기를 시작했어요! 독서중 탭으로 복귀했습니다.`);
+                }}
+                className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition"
+              >
+                <RotateCcw className="w-4 h-4" />
+                다시 읽기 (독서중으로 복귀)
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* Workspace Sub-Navigation */}
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-stone-200/75 dark:bg-zinc-800/90 sticky top-[calc(3rem+max(var(--sat),0.75rem))] z-20 backdrop-blur-sm">
+          <button
+            type="button"
+            onClick={() => setSection('primary')}
+            className={`py-2 rounded-xl text-xs font-bold transition ${
+              section === 'primary'
+                ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-zinc-100 shadow-sm'
+                : 'text-stone-600 dark:text-zinc-400'
+            }`}
+          >
+            {book.type === 'literature' ? '인물 · 사건' : '챕터 요약'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('review')}
+            className={`py-2 rounded-xl text-xs font-bold transition ${
+              section === 'review'
+                ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-zinc-100 shadow-sm'
+                : 'text-stone-600 dark:text-zinc-400'
+            }`}
+          >
+            {book.type === 'literature' ? '줄거리 · 감상' : '전체 요약 · 밑줄'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('ai')}
+            className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition ${
+              section === 'ai'
+                ? 'bg-violet-600 text-white shadow-sm'
+                : 'text-stone-600 dark:text-zinc-400'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            AI 토론
+            {bookAiLogs.length > 0 && (
+              <span
+                className={`text-[10px] px-1.5 rounded-full ${
+                  section === 'ai'
+                    ? 'bg-white/25 text-white'
+                    : 'bg-violet-100 dark:bg-violet-950 text-violet-700 dark:text-violet-300'
+                }`}
+              >
+                {bookAiLogs.length}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Workspace Active Editor */}
+        {section === 'ai' ? (
+          <AiDiscussionPanel
+            book={book}
+            bookAiLogs={bookAiLogs}
+            settings={settings}
+            onSaveAiLog={onSaveAiLog}
+            onDeleteAiLog={onDeleteAiLog}
+            onOpenSettings={onOpenSettings}
+            onToast={onToast}
+          />
+        ) : book.type === 'literature' ? (
+          <LiteratureEditor
+            book={book}
+            subTab={section === 'primary' ? 'notes' : 'review'}
+            onUpdateBook={(patch) => onUpdateBook(book.id, patch)}
+          />
+        ) : (
+          <NonFictionEditor
+            book={book}
+            subTab={section === 'primary' ? 'chapters' : 'review'}
+            settings={settings}
+            onUpdateBook={(patch) => onUpdateBook(book.id, patch)}
+            onToast={onToast}
+          />
+        )}
+      </div>
+
+      {/* Complete Book BottomSheet */}
+      <BottomSheet
+        open={completeOpen}
+        onClose={() => setCompleteOpen(false)}
+        title="완독 처리"
+        subtitle={`《${book.title}》 완독 축하합니다!`}
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
+              완독일 (종료일)
+            </label>
+            <input
+              type="date"
+              value={endDateDraft}
+              onChange={(e) => setEndDateDraft(e.target.value)}
+              className="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+            />
+            <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-1 font-medium">
+              {formatKoreanDate(book.startDate)} ~ {formatKoreanDate(endDateDraft)} (
+              {diffDaysInclusive(book.startDate, endDateDraft)}일 만에 완독)
+            </p>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400 block mb-2">
+              별점 (5점 만점 · 0.5점 단위)
+            </label>
+            <StarRatingInput
+              value={ratingDraft}
+              onChange={(r) => setRatingDraft(r ?? 3.0)}
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              onCompleteBook(book.id, endDateDraft, ratingDraft);
+              setCompleteOpen(false);
+              onToast(`《${book.title}》 완독 처리 완료! (★ ${ratingDraft.toFixed(1)})`);
+            }}
+            className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md active:scale-95 transition"
+          >
+            완독 저장하기
+          </button>
+        </div>
+      </BottomSheet>
+
+      {/* Drop Book BottomSheet */}
+      <BottomSheet
+        open={dropOpen}
+        onClose={() => setDropOpen(false)}
+        title="중도포기 처리"
+        subtitle="모든 메모와 AI 기록은 삭제되지 않고 보관함에 그대로 보존됩니다"
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
+                포기일
+              </label>
+              <input
+                type="date"
+                value={droppedDateDraft}
+                onChange={(e) => setDroppedDateDraft(e.target.value)}
+                className="w-full mt-1 px-3 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
+                중단 지점 (페이지/챕터)
+              </label>
+              <input
+                type="text"
+                value={droppedPointDraft}
+                onChange={(e) => setDroppedPointDraft(e.target.value)}
+                placeholder="예: p.142 / 3장"
+                className="w-full mt-1 px-3 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
+              포기 사유 메모
+            </label>
+            <textarea
+              value={droppedReasonDraft}
+              onChange={(e) => setDroppedReasonDraft(e.target.value)}
+              rows={3}
+              placeholder="지금은 맞지 않았던 이유나 다음에 다시 읽을 때 참고할 메모를 남겨 보세요."
+              className="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm resize-none"
+            />
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400 block mb-2">
+              별점 (선택 사항 · 미부여 가능)
+            </label>
+            <StarRatingInput
+              value={droppedRatingDraft}
+              onChange={setDroppedRatingDraft}
+              allowClear
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              onDropBook(book.id, {
+                droppedDate: droppedDateDraft,
+                droppedPoint: droppedPointDraft,
+                droppedReason: droppedReasonDraft,
+                rating: droppedRatingDraft,
+              });
+              setDropOpen(false);
+              onToast('중도포기 기록으로 보관했어요. 언제든 다시 읽기로 복귀할 수 있어요.');
+            }}
+            className="w-full py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-md active:scale-95 transition"
+          >
+            중도포기로 보관하기
+          </button>
+        </div>
+      </BottomSheet>
+
+      {/* Edit Metadata BottomSheet */}
+      <BottomSheet
+        open={editMetaOpen}
+        onClose={() => setEditMetaOpen(false)}
+        title="도서 기본 정보 수정"
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="text-xs font-semibold text-stone-500">제목</label>
+            <input
+              type="text"
+              value={metaTitle}
+              onChange={(e) => setMetaTitle(e.target.value)}
+              className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-xs font-semibold text-stone-500">작가</label>
+              <input
+                type="text"
+                value={metaAuthor}
+                onChange={(e) => setMetaAuthor(e.target.value)}
+                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-stone-500">출판사</label>
+              <input
+                type="text"
+                value={metaPublisher}
+                onChange={(e) => setMetaPublisher(e.target.value)}
+                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-xs font-semibold text-stone-500">템플릿 유형</label>
+              <select
+                value={metaType}
+                onChange={(e) => setMetaType(e.target.value as BookType)}
+                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+              >
+                <option value="literature">문학</option>
+                <option value="nonfiction">비문학</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-stone-500">장르</label>
+              <select
+                value={allGenres.includes(metaGenre) ? metaGenre : allGenres[0]}
+                onChange={(e) => setMetaGenre(e.target.value)}
+                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+              >
+                {allGenres.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-xs font-semibold text-stone-500">독서 시작일</label>
+              <input
+                type="date"
+                value={metaStartDate}
+                onChange={(e) => setMetaStartDate(e.target.value)}
+                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-stone-500">전체 페이지 수</label>
+              <input
+                type="number"
+                value={metaPages}
+                onChange={(e) => setMetaPages(e.target.value)}
+                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSaveMeta}
+            className="w-full py-3 rounded-2xl bg-brand-600 text-white font-bold text-sm"
+          >
+            변경 사항 저장
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDelete}
+            className="w-full py-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-center gap-1.5"
+          >
+            <Trash2 className="w-3.5 h-3.5" />이 책의 모든 기록 영구 삭제
+          </button>
+        </div>
+      </BottomSheet>
+    </div>
+  );
+};

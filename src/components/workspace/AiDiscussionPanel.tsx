@@ -1,0 +1,444 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  BookmarkCheck,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+  MessageSquarePlus,
+  Send,
+  Settings,
+  Shield,
+  ShieldOff,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import {
+  AiChatMessage,
+  AiPersona,
+  ReadingAiLog,
+  ReadingBook,
+  ReadingSettings,
+} from '../../types/reading';
+import { sendBookDiscussionMessage, summarizeDiscussion } from '../../services/gemini';
+import { generateId } from '../../utils/readingUtils';
+
+interface AiDiscussionPanelProps {
+  book: ReadingBook;
+  bookAiLogs: ReadingAiLog[];
+  settings: ReadingSettings;
+  onSaveAiLog: (log: ReadingAiLog) => void;
+  onDeleteAiLog: (logId: string) => void;
+  onOpenSettings: () => void;
+  onToast: (msg: string) => void;
+}
+
+export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
+  book,
+  bookAiLogs,
+  settings,
+  onSaveAiLog,
+  onDeleteAiLog,
+  onOpenSettings,
+  onToast,
+}) => {
+  const [persona, setPersona] = useState<AiPersona>(settings.defaultPersona || 'warm_partner');
+  const [spoilerFree, setSpoilerFree] = useState<boolean>(
+    book.status === 'completed' ? false : settings.defaultSpoilerFree
+  );
+  const [messages, setMessages] = useState<AiChatMessage[]>([]);
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const [savingSummary, setSavingSummary] = useState(false);
+  const [activeLogId, setActiveLogId] = useState<string | null>(null);
+  const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
+
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [messages.length, sending]);
+
+  const quickPrompts =
+    book.type === 'literature'
+      ? [
+          '내가 적은 등장인물과 사건 로그를 보고, 작품의 핵심 주제와 인물 동기를 함께 이야기해 보자.',
+          '내 감상에서 더 깊이 생각해 볼 만한 상징이나 관점이 있을까?',
+          '가장 인상 깊은 인물에게 질문을 던진다면 어떤 점이 흥미로울까?',
+        ]
+      : [
+          '내가 작성한 챕터별 요약과 최종 요약을 종합 검토해 줘. 잘 정리한 부분과 놓친 핵심을 짚어 줄래?',
+          '저자의 핵심 주장에 대해 비판적으로 생각해 볼 논점이나 반론은 무엇일까?',
+          '이 책의 내용을 내 일상에 적용해 볼 수 있는 핵심 질문을 만들어 줘.',
+        ];
+
+  const handleSend = async (promptText?: string) => {
+    const text = (promptText ?? input).trim();
+    if (!text || sending) return;
+    if (!settings.geminiApiKey.trim()) {
+      onToast('설정에서 Gemini API 키를 먼저 입력해 주세요.');
+      onOpenSettings();
+      return;
+    }
+
+    const userMsg: AiChatMessage = {
+      id: generateId('msg'),
+      role: 'user',
+      text,
+      timestamp: Date.now(),
+    };
+    const nextHistory = [...messages, userMsg];
+    setMessages(nextHistory);
+    setInput('');
+    setSending(true);
+
+    try {
+      const reply = await sendBookDiscussionMessage(
+        settings.geminiApiKey,
+        book,
+        messages,
+        text,
+        { persona, spoilerFree }
+      );
+      const modelMsg: AiChatMessage = {
+        id: generateId('msg'),
+        role: 'model',
+        text: reply,
+        timestamp: Date.now(),
+      };
+      setMessages([...nextHistory, modelMsg]);
+    } catch (err) {
+      onToast((err as Error).message || 'AI 응답 생성에 실패했습니다.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleSavePermanentLog = async () => {
+    if (messages.length < 2) {
+      onToast('최소 한 번 이상 대화를 나눈 뒤 저장할 수 있어요.');
+      return;
+    }
+    setSavingSummary(true);
+    try {
+      const { summaryTitle, summaryBody } = await summarizeDiscussion(
+        settings.geminiApiKey,
+        book,
+        messages
+      );
+      const now = Date.now();
+      const log: ReadingAiLog = {
+        id: activeLogId || generateId('ailog'),
+        bookId: book.id,
+        bookTitle: book.title,
+        mode: book.type === 'literature' ? 'literature_discussion' : 'nonfiction_review',
+        persona,
+        spoilerFree,
+        summaryTitle,
+        summaryBody,
+        messages,
+        createdAt: activeLogId
+          ? bookAiLogs.find((l) => l.id === activeLogId)?.createdAt || now
+          : now,
+        updatedAt: now,
+      };
+      onSaveAiLog(log);
+      setActiveLogId(log.id);
+      setExpandedLogId(log.id);
+      onToast('핵심 논점을 요약해 이 책의 영구 기록으로 저장했어요!');
+    } catch (err) {
+      onToast((err as Error).message || '대화 요약 저장 중 오류가 발생했어요.');
+    } finally {
+      setSavingSummary(false);
+    }
+  };
+
+  const handleLoadSavedLog = (log: ReadingAiLog) => {
+    setMessages(log.messages);
+    setPersona(log.persona);
+    setSpoilerFree(log.spoilerFree);
+    setActiveLogId(log.id);
+    onToast('저장된 토론을 불러왔어요. 이어서 대화할 수 있습니다.');
+  };
+
+  const handleNewChat = () => {
+    setMessages([]);
+    setActiveLogId(null);
+  };
+
+  const sortedLogs = bookAiLogs.slice().sort((a, b) => b.createdAt - a.createdAt);
+
+  return (
+    <div className="space-y-4">
+      {/* Options Card: Spoiler-Free + Persona */}
+      <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-3.5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {spoilerFree ? (
+              <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            ) : (
+              <ShieldOff className="w-4 h-4 text-stone-400" />
+            )}
+            <div>
+              <p className="text-xs font-bold text-stone-900 dark:text-zinc-100">
+                스포일러 방지 모드
+              </p>
+              <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+                {spoilerFree
+                  ? '내가 적은 내용 이후 줄거리·결말을 절대 언급하지 않음'
+                  : '작품 전체 맥락과 결말을 포함해 자유롭게 토론'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSpoilerFree((v) => !v)}
+            className={`px-3 py-1.5 rounded-full text-xs font-extrabold transition shrink-0 ${
+              spoilerFree
+                ? 'bg-emerald-600 text-white'
+                : 'bg-stone-200 dark:bg-zinc-800 text-stone-600 dark:text-zinc-400'
+            }`}
+          >
+            {spoilerFree ? 'ON' : 'OFF'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-stone-100 dark:border-zinc-800">
+          <button
+            type="button"
+            onClick={() => setPersona('warm_partner')}
+            className={`py-2 px-2.5 rounded-xl text-xs font-bold transition ${
+              persona === 'warm_partner'
+                ? 'bg-violet-600 text-white shadow-sm'
+                : 'bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300'
+            }`}
+          >
+            ☕ 다정한 독서모임 파트너
+          </button>
+          <button
+            type="button"
+            onClick={() => setPersona('sharp_questioner')}
+            className={`py-2 px-2.5 rounded-xl text-xs font-bold transition ${
+              persona === 'sharp_questioner'
+                ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-sm'
+                : 'bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300'
+            }`}
+          >
+            🔍 날카로운 질문자
+          </button>
+        </div>
+
+        {!settings.geminiApiKey.trim() && (
+          <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 flex items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
+            <span>AI 토론을 위해 Gemini API 키를 설정해 주세요.</span>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-semibold flex items-center gap-1 shrink-0"
+            >
+              <Settings className="w-3 h-3" />
+              설정
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Active Chat Box */}
+      <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 overflow-hidden flex flex-col">
+        <div className="px-4 py-3 border-b border-stone-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+            <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+              {book.type === 'literature' ? 'AI 작품 토론' : 'AI 종합 검토 & 토론'}
+            </h3>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {messages.length > 0 && (
+              <button
+                type="button"
+                onClick={handleNewChat}
+                className="px-2.5 py-1 rounded-xl bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 text-[11px] font-semibold flex items-center gap-1"
+              >
+                <MessageSquarePlus className="w-3 h-3" />새 대화
+              </button>
+            )}
+            {messages.length >= 2 && (
+              <button
+                type="button"
+                disabled={savingSummary}
+                onClick={handleSavePermanentLog}
+                className="px-2.5 py-1 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white text-[11px] font-bold flex items-center gap-1 active:scale-95 transition"
+              >
+                {savingSummary ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <BookmarkCheck className="w-3 h-3" />
+                )}
+                요약 영구 저장
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Messages area */}
+        <div className="p-3.5 space-y-3 max-h-[420px] overflow-y-auto bg-stone-50/50 dark:bg-zinc-950/40">
+          {messages.length === 0 ? (
+            <div className="space-y-2.5 py-2">
+              <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed">
+                내가 작성한{' '}
+                {book.type === 'literature'
+                  ? '등장인물·사건·줄거리·감상·밑줄'
+                  : '챕터별 요약·단상·최종 요약·밑줄'}
+                을 AI가 먼저 읽고 대화를 시작합니다. 아래 추천 질문으로 시작해 보세요:
+              </p>
+              <div className="space-y-1.5">
+                {quickPrompts.map((qp, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => handleSend(qp)}
+                    className="w-full text-left p-3 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 hover:border-violet-400 text-xs text-stone-700 dark:text-zinc-300 leading-relaxed active:scale-[0.99] transition"
+                  >
+                    “{qp}”
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            messages.map((m) => (
+              <div
+                key={m.id}
+                className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+              >
+                <div
+                  className={`max-w-[88%] px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
+                    m.role === 'user'
+                      ? 'bg-brand-600 text-white rounded-br-md'
+                      : 'bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 text-stone-800 dark:text-zinc-200 rounded-bl-md'
+                  }`}
+                >
+                  {m.text}
+                </div>
+              </div>
+            ))
+          )}
+
+          {sending && (
+            <div className="flex justify-start">
+              <div className="px-3.5 py-2.5 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 text-xs text-stone-500 flex items-center gap-2">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-600" />
+                기록을 읽고 답변을 정리하는 중…
+              </div>
+            </div>
+          )}
+          <div ref={chatEndRef} />
+        </div>
+
+        {/* Input bar */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSend();
+          }}
+          className="p-2.5 border-t border-stone-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-end gap-2"
+        >
+          <textarea
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            rows={1}
+            placeholder="작품에 대한 생각이나 질문을 입력하세요..."
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                handleSend();
+              }
+            }}
+            className="flex-1 px-3.5 py-2.5 rounded-2xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm resize-none max-h-28 focus:outline-none focus:ring-2 focus:ring-violet-500"
+          />
+          <button
+            type="submit"
+            disabled={sending || !input.trim()}
+            className="p-3 rounded-2xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white shrink-0 active:scale-95 transition"
+            aria-label="전송"
+          >
+            <Send className="w-4 h-4" />
+          </button>
+        </form>
+      </section>
+
+      {/* Permanently Saved AI Discussion Logs */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between px-1">
+          <h4 className="text-xs font-bold text-stone-600 dark:text-zinc-400">
+            영구 저장된 AI 토론 기록 ({sortedLogs.length}건)
+          </h4>
+        </div>
+
+        {sortedLogs.length === 0 ? (
+          <div className="p-4 rounded-2xl bg-white/70 dark:bg-zinc-900/60 border border-dashed border-stone-200 dark:border-zinc-800 text-center text-xs text-stone-400">
+            토론 후 상단의 [요약 영구 저장]을 누르면 핵심 논점이 이 책에 영구 보관됩니다.
+          </div>
+        ) : (
+          sortedLogs.map((log) => {
+            const isOpen = expandedLogId === log.id;
+            const dateText = new Date(log.createdAt).toLocaleDateString('ko-KR');
+            return (
+              <div
+                key={log.id}
+                className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 overflow-hidden"
+              >
+                <button
+                  type="button"
+                  onClick={() => setExpandedLogId(isOpen ? null : log.id)}
+                  className="w-full p-3.5 text-left flex items-start justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300">
+                        {log.persona === 'warm_partner' ? '다정한 파트너' : '날카로운 질문자'}
+                      </span>
+                      <span className="text-[11px] text-stone-400">{dateText}</span>
+                    </div>
+                    <h5 className="text-sm font-bold text-stone-900 dark:text-zinc-100 mt-1">
+                      {log.summaryTitle}
+                    </h5>
+                  </div>
+                  {isOpen ? (
+                    <ChevronUp className="w-4 h-4 text-stone-400 shrink-0 mt-1" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-stone-400 shrink-0 mt-1" />
+                  )}
+                </button>
+
+                {isOpen && (
+                  <div className="px-3.5 pb-3.5 pt-1 border-t border-stone-100 dark:border-zinc-800 space-y-3">
+                    <p className="text-xs text-stone-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                      {log.summaryBody}
+                    </p>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleLoadSavedLog(log)}
+                        className="text-xs font-bold text-violet-600 dark:text-violet-400"
+                      >
+                        이 대화 불러와서 이어하기 ({log.messages.length}개 메시지)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteAiLog(log.id)}
+                        className="p-1.5 text-stone-400 hover:text-rose-500"
+                        aria-label="토론 기록 삭제"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </section>
+    </div>
+  );
+};

@@ -1,0 +1,602 @@
+import React, { useMemo, useState } from 'react';
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Filter,
+  List,
+  Search,
+  X,
+} from 'lucide-react';
+import { ReadingBook } from '../../types/reading';
+import {
+  diffDaysInclusive,
+  formatDateKey,
+  formatKoreanDate,
+  getBookActivityEndDate,
+  todayDateKey,
+} from '../../utils/readingUtils';
+import { BookCover } from '../common/BookCover';
+import { StarRatingBadge } from '../common/StarRating';
+
+interface CalendarTabProps {
+  books: ReadingBook[];
+  onSelectBook: (bookId: string) => void;
+}
+
+type StatusFilter = 'all' | 'completed' | 'dropped';
+type ViewMode = 'calendar' | 'list';
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook }) => {
+  const now = new Date();
+  const [viewMode, setViewMode] = useState<ViewMode>('calendar');
+  const [year, setYear] = useState(now.getFullYear());
+  const [month, setMonth] = useState(now.getMonth()); // 0-indexed
+  const [selectedDate, setSelectedDate] = useState<string>(todayDateKey());
+
+  // Filters
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [genreFilter, setGenreFilter] = useState<string>('all');
+  const [authorFilter, setAuthorFilter] = useState<string>('all');
+  const [titleQuery, setTitleQuery] = useState<string>('');
+  const [showFilters, setShowFilters] = useState(false);
+
+  // Top 3 Mini Statistics (Strictly separated!)
+  const stats = useMemo(() => {
+    const curY = String(now.getFullYear());
+    const curYM = `${curY}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+    let completedThisMonth = 0;
+    let completedThisYear = 0;
+    let droppedThisMonth = 0;
+    let droppedThisYear = 0;
+
+    for (const b of books) {
+      if (b.status === 'completed' && b.endDate) {
+        if (b.endDate.startsWith(curY)) completedThisYear += 1;
+        if (b.endDate.startsWith(curYM)) completedThisMonth += 1;
+      } else if (b.status === 'dropped' && b.droppedDate) {
+        if (b.droppedDate.startsWith(curY)) droppedThisYear += 1;
+        if (b.droppedDate.startsWith(curYM)) droppedThisMonth += 1;
+      }
+    }
+
+    return {
+      completedThisMonth,
+      completedThisYear,
+      droppedThisMonth,
+      droppedThisYear,
+    };
+  }, [books]);
+
+  // Distinct genres & authors for filter dropdowns
+  const availableGenres = useMemo(
+    () => Array.from(new Set(books.map((b) => b.genre).filter(Boolean))).sort(),
+    [books]
+  );
+  const availableAuthors = useMemo(
+    () => Array.from(new Set(books.map((b) => b.author).filter(Boolean))).sort(),
+    [books]
+  );
+
+  // Filtered books (completed + dropped + reading when status=all)
+  const filteredBooks = useMemo(() => {
+    const q = titleQuery.trim().toLowerCase();
+    return books.filter((b) => {
+      if (statusFilter === 'completed' && b.status !== 'completed') return false;
+      if (statusFilter === 'dropped' && b.status !== 'dropped') return false;
+      if (genreFilter !== 'all' && b.genre !== genreFilter) return false;
+      if (authorFilter !== 'all' && b.author !== authorFilter) return false;
+      if (q && !b.title.toLowerCase().includes(q) && !b.author.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [books, statusFilter, genreFilter, authorFilter, titleQuery]);
+
+  // Calendar grid days
+  const calendarDays = useMemo(() => {
+    const firstDay = new Date(year, month, 1);
+    const startWeekday = firstDay.getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells: Array<{ dateKey: string | null; dayNum: number | null }> = [];
+    for (let i = 0; i < startWeekday; i++) {
+      cells.push({ dateKey: null, dayNum: null });
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      cells.push({
+        dateKey: formatDateKey(new Date(year, month, d)),
+        dayNum: d,
+      });
+    }
+    return cells;
+  }, [year, month]);
+
+  const booksByDate = useMemo(() => {
+    const map = new Map<string, ReadingBook[]>();
+    const monthStart = formatDateKey(new Date(year, month, 1));
+    const monthEnd = formatDateKey(new Date(year, month + 1, 0));
+
+    for (const b of filteredBooks) {
+      const s = b.startDate || monthStart;
+      const e =
+        b.status === 'completed'
+          ? b.endDate || s
+          : b.status === 'dropped'
+            ? b.droppedDate || s
+            : todayDateKey();
+
+      const rangeStart = s <= e ? s : e;
+      const rangeEnd = s <= e ? e : s;
+
+      if (rangeEnd < monthStart || rangeStart > monthEnd) continue;
+
+      const cur = new Date(
+        Math.max(
+          new Date(year, month, 1).getTime(),
+          new Date(
+            Number(rangeStart.slice(0, 4)),
+            Number(rangeStart.slice(5, 7)) - 1,
+            Number(rangeStart.slice(8, 10))
+          ).getTime()
+        )
+      );
+      const endLimit = new Date(
+        Math.min(
+          new Date(year, month + 1, 0).getTime(),
+          new Date(
+            Number(rangeEnd.slice(0, 4)),
+            Number(rangeEnd.slice(5, 7)) - 1,
+            Number(rangeEnd.slice(8, 10))
+          ).getTime()
+        )
+      );
+
+      while (cur <= endLimit) {
+        const key = formatDateKey(cur);
+        const list = map.get(key) || [];
+        list.push(b);
+        map.set(key, list);
+        cur.setDate(cur.getDate() + 1);
+      }
+    }
+    return map;
+  }, [filteredBooks, year, month]);
+
+  const selectedDayBooks = useMemo(() => {
+    return booksByDate.get(selectedDate) || [];
+  }, [booksByDate, selectedDate]);
+
+  // Sorted list view books (newest activity date first)
+  const sortedListBooks = useMemo(() => {
+    return [...filteredBooks].sort((a, b) => {
+      const da = getBookActivityEndDate(a);
+      const db = getBookActivityEndDate(b);
+      if (db !== da) return db.localeCompare(da);
+      return (b.updatedAt || 0) - (a.updatedAt || 0);
+    });
+  }, [filteredBooks]);
+
+  const activeFilterCount =
+    (statusFilter !== 'all' ? 1 : 0) +
+    (genreFilter !== 'all' ? 1 : 0) +
+    (authorFilter !== 'all' ? 1 : 0) +
+    (titleQuery.trim() ? 1 : 0);
+
+  const prevMonth = () => {
+    if (month === 0) {
+      setYear((y) => y - 1);
+      setMonth(11);
+    } else {
+      setMonth((m) => m - 1);
+    }
+  };
+
+  const nextMonth = () => {
+    if (month === 11) {
+      setYear((y) => y + 1);
+      setMonth(0);
+    } else {
+      setMonth((m) => m + 1);
+    }
+  };
+
+  const renderBookRecordCard = (book: ReadingBook) => {
+    const isCompleted = book.status === 'completed';
+    const isDropped = book.status === 'dropped';
+    const completedDays = isCompleted ? diffDaysInclusive(book.startDate, book.endDate) : null;
+
+    return (
+      <button
+        key={book.id}
+        type="button"
+        onClick={() => onSelectBook(book.id)}
+        className="w-full text-left p-3 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 flex items-center gap-3 active:scale-[0.99] transition"
+      >
+        <BookCover coverUrl={book.coverUrl} title={book.title} type={book.type} size="xs" />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {isCompleted && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
+                완독 · {completedDays}일 만에 완독
+              </span>
+            )}
+            {isDropped && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                중도포기{book.droppedPoint ? ` (${book.droppedPoint})` : ''}
+              </span>
+            )}
+            {book.status === 'reading' && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300">
+                독서중 · D+{diffDaysInclusive(book.startDate)}
+              </span>
+            )}
+            <StarRatingBadge rating={book.rating} />
+          </div>
+          <h4 className="text-sm font-bold text-stone-900 dark:text-zinc-100 truncate mt-0.5">
+            {book.title}
+          </h4>
+          <p className="text-[11px] text-stone-500 dark:text-zinc-400 truncate">
+            {book.author || '저자 미상'} · {book.genre} · {formatKoreanDate(book.startDate)} ~{' '}
+            {isCompleted
+              ? formatKoreanDate(book.endDate)
+              : isDropped
+                ? formatKoreanDate(book.droppedDate)
+                : '진행 중'}
+          </p>
+        </div>
+      </button>
+    );
+  };
+
+  return (
+    <div className="px-4 pt-3 pb-nav-safe space-y-4">
+      {/* Top 3 Mini Stat Cards */}
+      <div className="grid grid-cols-3 gap-2">
+        <div className="rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200/70 dark:border-emerald-900/50 p-3 flex flex-col justify-between">
+          <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 leading-tight">
+            이번 달 완독
+          </span>
+          <div className="mt-1.5 flex items-baseline gap-0.5">
+            <span className="text-2xl font-extrabold tabular-nums text-emerald-900 dark:text-emerald-200">
+              {stats.completedThisMonth}
+            </span>
+            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">권</span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-200/70 dark:border-amber-900/50 p-3 flex flex-col justify-between">
+          <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 leading-tight">
+            중도포기
+          </span>
+          <div className="mt-1">
+            <div className="flex items-baseline gap-1">
+              <span className="text-[11px] text-amber-700 dark:text-amber-400">이달</span>
+              <span className="text-lg font-extrabold tabular-nums text-amber-900 dark:text-amber-200">
+                {stats.droppedThisMonth}
+              </span>
+              <span className="text-[11px] text-amber-700/80 dark:text-amber-400/80">
+                / 올해 {stats.droppedThisYear}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-stone-100/90 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-3 flex flex-col justify-between">
+          <span className="text-[11px] font-semibold text-stone-600 dark:text-zinc-400 leading-tight">
+            올해 완독
+          </span>
+          <div className="mt-1.5 flex items-baseline gap-0.5">
+            <span className="text-2xl font-extrabold tabular-nums text-stone-900 dark:text-zinc-100">
+              {stats.completedThisYear}
+            </span>
+            <span className="text-xs font-semibold text-stone-600 dark:text-zinc-400">권</span>
+          </div>
+        </div>
+      </div>
+
+      {/* View Toggle + Filter Toggle Bar */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="inline-flex p-1 rounded-2xl bg-stone-200/70 dark:bg-zinc-800/90">
+          <button
+            type="button"
+            onClick={() => setViewMode('calendar')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
+              viewMode === 'calendar'
+                ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-zinc-100 shadow-sm'
+                : 'text-stone-500 dark:text-zinc-400'
+            }`}
+          >
+            <CalendarDays className="w-3.5 h-3.5" />
+            캘린더 뷰
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('list')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
+              viewMode === 'list'
+                ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-zinc-100 shadow-sm'
+                : 'text-stone-500 dark:text-zinc-400'
+            }`}
+          >
+            <List className="w-3.5 h-3.5" />
+            목록 뷰
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowFilters((v) => !v)}
+          className={`px-3 py-2 rounded-2xl text-xs font-semibold flex items-center gap-1.5 border transition ${
+            showFilters || activeFilterCount > 0
+              ? 'bg-brand-50 dark:bg-emerald-950/50 border-brand-500 text-brand-700 dark:text-emerald-300'
+              : 'bg-white dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-600 dark:text-zinc-300'
+          }`}
+        >
+          <Filter className="w-3.5 h-3.5" />
+          필터
+          {activeFilterCount > 0 && (
+            <span className="px-1.5 rounded-full bg-brand-600 text-white text-[10px]">
+              {activeFilterCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* Status Quick Chips (Always one-tap accessible) */}
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        {(
+          [
+            ['all', '전체 상태'],
+            ['completed', '완독'],
+            ['dropped', '중도포기'],
+          ] as const
+        ).map(([val, label]) => (
+          <button
+            key={val}
+            type="button"
+            onClick={() => setStatusFilter(val)}
+            className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+              statusFilter === val
+                ? val === 'completed'
+                  ? 'bg-emerald-600 text-white'
+                  : val === 'dropped'
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-400 border border-stone-200 dark:border-zinc-800'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Expandable Detailed Filters (Title, Genre, Author) */}
+      {showFilters && (
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 space-y-2.5">
+          <div className="relative">
+            <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={titleQuery}
+              onChange={(e) => setTitleQuery(e.target.value)}
+              placeholder="책 제목 또는 작가 필터"
+              className="w-full pl-9 pr-8 py-2 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-xs"
+            />
+            {titleQuery && (
+              <button
+                type="button"
+                onClick={() => setTitleQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              value={genreFilter}
+              onChange={(e) => setGenreFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-xs"
+            >
+              <option value="all">장르 전체</option>
+              {availableGenres.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={authorFilter}
+              onChange={(e) => setAuthorFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-xs"
+            >
+              <option value="all">작가 전체</option>
+              {availableAuthors.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {activeFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter('all');
+                setGenreFilter('all');
+                setAuthorFilter('all');
+                setTitleQuery('');
+              }}
+              className="text-xs font-semibold text-rose-600 dark:text-rose-400"
+            >
+              필터 모두 초기화
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* CALENDAR VIEW */}
+      {viewMode === 'calendar' ? (
+        <div className="space-y-3">
+          <div className="rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-3.5 shadow-sm">
+            {/* Month Header */}
+            <div className="flex items-center justify-between mb-3">
+              <button
+                type="button"
+                onClick={prevMonth}
+                className="p-2 rounded-xl hover:bg-stone-100 dark:hover:bg-zinc-800 active:scale-95 transition"
+                aria-label="이전 달"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <div className="text-center">
+                <h3 className="text-base font-extrabold text-stone-900 dark:text-zinc-100 tabular-nums">
+                  {year}년 {month + 1}월
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={nextMonth}
+                className="p-2 rounded-xl hover:bg-stone-100 dark:hover:bg-zinc-800 active:scale-95 transition"
+                aria-label="다음 달"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Weekday labels */}
+            <div className="grid grid-cols-7 mb-1.5">
+              {WEEKDAYS.map((wd, idx) => (
+                <div
+                  key={wd}
+                  className={`text-center text-[11px] font-semibold py-1 ${
+                    idx === 0
+                      ? 'text-rose-500'
+                      : idx === 6
+                        ? 'text-sky-500'
+                        : 'text-stone-400 dark:text-zinc-500'
+                  }`}
+                >
+                  {wd}
+                </div>
+              ))}
+            </div>
+
+            {/* Days grid */}
+            <div className="grid grid-cols-7 gap-y-1">
+              {calendarDays.map((cell, idx) => {
+                if (!cell.dateKey || cell.dayNum == null) {
+                  return <div key={`empty-${idx}`} className="h-12" />;
+                }
+                const dayBooks = booksByDate.get(cell.dateKey) || [];
+                const isSelected = selectedDate === cell.dateKey;
+                const isToday = todayDateKey() === cell.dateKey;
+                const hasCompleted = dayBooks.some((b) => b.status === 'completed');
+                const hasDropped = dayBooks.some((b) => b.status === 'dropped');
+                const hasReading = dayBooks.some((b) => b.status === 'reading');
+                const endedHere = dayBooks.some(
+                  (b) =>
+                    (b.status === 'completed' && b.endDate === cell.dateKey) ||
+                    (b.status === 'dropped' && b.droppedDate === cell.dateKey)
+                );
+
+                return (
+                  <button
+                    key={cell.dateKey}
+                    type="button"
+                    onClick={() => setSelectedDate(cell.dateKey!)}
+                    className={`h-12 rounded-xl flex flex-col items-center justify-between py-1.5 transition ${
+                      isSelected
+                        ? 'bg-brand-600 text-white shadow-sm'
+                        : isToday
+                          ? 'bg-brand-50 dark:bg-emerald-950/50 text-brand-700 dark:text-emerald-300 font-bold'
+                          : 'hover:bg-stone-100 dark:hover:bg-zinc-800/70 text-stone-800 dark:text-zinc-200'
+                    }`}
+                  >
+                    <span className="text-xs font-semibold tabular-nums leading-none">
+                      {cell.dayNum}
+                    </span>
+
+                    {/* Reading span bars/dots */}
+                    <div className="flex items-center gap-0.5 min-h-[8px]">
+                      {hasCompleted && (
+                        <span
+                          className={`rounded-full ${
+                            endedHere ? 'w-2 h-2 ring-1 ring-white/80' : 'w-1.5 h-1.5'
+                          } ${isSelected ? 'bg-emerald-200' : 'bg-emerald-500'}`}
+                        />
+                      )}
+                      {hasDropped && (
+                        <span
+                          className={`rounded-full ${
+                            endedHere ? 'w-2 h-2 ring-1 ring-white/80' : 'w-1.5 h-1.5'
+                          } ${isSelected ? 'bg-amber-200' : 'bg-amber-500'}`}
+                        />
+                      )}
+                      {hasReading && (
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            isSelected ? 'bg-sky-200' : 'bg-sky-400'
+                          }`}
+                        />
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Legend */}
+            <div className="mt-3 pt-2.5 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-center gap-4 text-[11px] text-stone-500 dark:text-zinc-400">
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" /> 완독 기간
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-amber-500" /> 중도포기 기간
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-sky-400" /> 독서중
+              </span>
+            </div>
+          </div>
+
+          {/* Selected Date Details */}
+          <div className="space-y-2">
+            <h4 className="text-xs font-bold text-stone-600 dark:text-zinc-400 px-1">
+              {formatKoreanDate(selectedDate)} 독서 기록 ({selectedDayBooks.length}권)
+            </h4>
+            {selectedDayBooks.length === 0 ? (
+              <div className="p-5 rounded-2xl bg-white/70 dark:bg-zinc-900/60 border border-dashed border-stone-200 dark:border-zinc-800 text-center text-xs text-stone-400 dark:text-zinc-500">
+                이 날짜에 해당하는 독서 기록이 없습니다.
+              </div>
+            ) : (
+              selectedDayBooks.map(renderBookRecordCard)
+            )}
+          </div>
+        </div>
+      ) : (
+        /* LIST VIEW */
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-xs font-semibold text-stone-500 dark:text-zinc-400">
+              날짜순 독서 기록 {sortedListBooks.length}권
+            </span>
+          </div>
+          {sortedListBooks.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-center text-xs text-stone-400">
+              조건에 맞는 독서 기록이 없습니다.
+            </div>
+          ) : (
+            sortedListBooks.map(renderBookRecordCard)
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

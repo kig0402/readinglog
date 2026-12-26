@@ -40,19 +40,19 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-lg rounded-t-3xl bg-[#FAF8F4] dark:bg-[#191C21] shadow-2xl border-t border-stone-200/80 dark:border-zinc-800 flex flex-col ${maxHeightClass} animate-sheet-up`}
+        className={`w-full max-w-lg rounded-t-3xl bg-white dark:bg-[#16191F] shadow-2xl border-t border-zinc-200 dark:border-zinc-800 flex flex-col ${maxHeightClass} animate-sheet-up`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex justify-center pt-2.5 pb-1">
           <div className="h-1 w-10 rounded-full bg-stone-300 dark:bg-zinc-700" />
         </div>
-        <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-1 border-b border-stone-200/70 dark:border-zinc-800">
+        <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-1 border-b border-zinc-200/70 dark:border-zinc-800">
           <div className="min-w-0">
-            <h2 className="text-base font-bold text-stone-900 dark:text-zinc-100 truncate">
+            <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100 truncate">
               {title}
             </h2>
             {subtitle && (
-              <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5 truncate">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
                 {subtitle}
               </p>
             )}
@@ -60,7 +60,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 -mr-2 rounded-full text-stone-500 hover:bg-stone-200/60 dark:text-zinc-400 dark:hover:bg-zinc-800 active:scale-95 transition"
+            className="p-2 -mr-2 rounded-full text-zinc-500 hover:bg-zinc-200/60 dark:text-zinc-400 dark:hover:bg-zinc-800 active:scale-95 transition"
             aria-label="닫기"
           >
             <X className="w-5 h-5" />

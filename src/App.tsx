@@ -126,7 +126,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-full bg-[#FAF8F4] dark:bg-[#121417] text-stone-900 dark:text-zinc-100">
+    <div className="min-h-full bg-white dark:bg-[#0B0D10] text-zinc-900 dark:text-zinc-100">
       {selectedBook ? (
         bookViewMode === 'readonly' ? (
           <BookReadOnlyView
@@ -157,17 +157,17 @@ export default function App() {
       ) : (
         <div className="max-w-lg mx-auto min-h-full flex flex-col">
           {/* Top App Bar */}
-          <header className="sticky top-0 z-30 pt-safe bg-[#FAF8F4]/92 dark:bg-[#121417]/92 backdrop-blur-md border-b border-stone-200/70 dark:border-zinc-800/80">
+          <header className="sticky top-0 z-30 pt-safe bg-white/95 dark:bg-[#0B0D10]/95 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80">
             <div className="px-3 py-2.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white flex items-center justify-center shadow-sm shrink-0">
+                <div className="w-9 h-9 rounded-2xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 flex items-center justify-center shadow-sm shrink-0">
                   <BookOpen className="w-[18px] h-[18px]" />
                 </div>
                 <div className="flex flex-col min-w-0">
-                  <h1 className="font-serif text-[22px] font-bold tracking-tight leading-tight bg-gradient-to-r from-stone-900 via-brand-700 to-brand-600 dark:from-[#F7F3EA] dark:via-emerald-200 dark:to-emerald-400 bg-clip-text text-transparent whitespace-nowrap">
+                  <h1 className="font-serif text-[23px] font-bold tracking-tight leading-tight text-zinc-900 dark:text-white whitespace-nowrap">
                     독서로그
                   </h1>
-                  <span className="text-[9px] tracking-[0.16em] uppercase text-stone-400 dark:text-zinc-500 font-semibold leading-none whitespace-nowrap">
+                  <span className="text-[9px] tracking-[0.18em] uppercase text-zinc-400 dark:text-zinc-500 font-semibold leading-none whitespace-nowrap">
                     ReadingLog
                   </span>
                 </div>
@@ -179,8 +179,8 @@ export default function App() {
                   onClick={() => setSettingsOpen(true)}
                   className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1 border transition whitespace-nowrap shrink-0 ${
                     store.user
-                      ? 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200/80 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300'
-                      : 'bg-stone-100 dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-500 dark:text-zinc-400'
+                      ? 'bg-zinc-100 dark:bg-zinc-800/90 border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200'
+                      : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400'
                   }`}
                 >
                   {store.syncStatus === 'syncing' ? (
@@ -197,7 +197,7 @@ export default function App() {
                   type="button"
                   onClick={() => setSettingsOpen(true)}
                   aria-label="설정"
-                  className="p-2 rounded-full text-stone-600 dark:text-zinc-300 hover:bg-stone-200/70 dark:hover:bg-zinc-800 active:scale-95 transition shrink-0"
+                  className="p-2 rounded-full text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-95 transition shrink-0"
                 >
                   <Settings className="w-5 h-5" />
                 </button>
@@ -234,7 +234,7 @@ export default function App() {
 
           {/* Bottom 3-Tab Navigation (hidden automatically when typing / keyboard is open) */}
           {!isInputFocused && (
-            <nav className="fixed bottom-0 inset-x-0 z-30 bg-[#FAF8F4]/95 dark:bg-[#16191E]/95 backdrop-blur-lg border-t border-stone-200/80 dark:border-zinc-800/90 pb-safe">
+            <nav className="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#0F1216]/95 backdrop-blur-lg border-t border-zinc-200/80 dark:border-zinc-800/90 pb-safe">
               <div className="max-w-lg mx-auto grid grid-cols-3 h-16 px-2">
                 {(
                   [
@@ -257,13 +257,13 @@ export default function App() {
                       }}
                       className={`flex flex-col items-center justify-center gap-1 rounded-2xl transition active:scale-95 ${
                         isActive
-                          ? 'text-brand-600 dark:text-emerald-400'
-                          : 'text-stone-400 dark:text-zinc-500'
+                          ? 'text-zinc-900 dark:text-white'
+                          : 'text-zinc-400 dark:text-zinc-500'
                       }`}
                     >
                       <div
                         className={`px-4 py-1 rounded-full transition ${
-                          isActive ? 'bg-brand-50 dark:bg-emerald-950/60' : ''
+                          isActive ? 'bg-zinc-100 dark:bg-zinc-800' : ''
                         }`}
                       >
                         <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />

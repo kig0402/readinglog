@@ -33,7 +33,7 @@ export const BookCover: React.FC<BookCoverProps> = ({
         alt={title}
         loading="lazy"
         onError={() => setImgError(true)}
-        className={`${SIZE_CLASSES[size]} object-cover shrink-0 shadow-sm border border-stone-200/70 dark:border-zinc-700/60 bg-stone-100 dark:bg-zinc-800 ${className}`}
+        className={`${SIZE_CLASSES[size]} object-cover shrink-0 shadow-sm border border-zinc-200/70 dark:border-zinc-700/60 bg-zinc-100 dark:bg-zinc-800 ${className}`}
       />
     );
   }

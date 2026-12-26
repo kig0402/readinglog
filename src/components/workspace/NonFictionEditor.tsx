@@ -154,15 +154,15 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
     return (
       <div className="space-y-4">
         {/* 1. 큰 챕터(목차) 설정 도구 */}
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3 py-3.5 space-y-3">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3 py-3.5 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <BookMarked className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                 1. 큰 챕터(목차) 설정
               </h3>
             </div>
-            <span className="text-xs text-stone-400 tabular-nums">
+            <span className="text-xs text-zinc-400 tabular-nums">
               요약 {filledCount}/{sortedChapters.length}
             </span>
           </div>
@@ -203,7 +203,7 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
               type="button"
               disabled={ocrLoading}
               onClick={() => galleryInputRef.current?.click()}
-              className="px-3 py-2 rounded-xl bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-200 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-60 active:scale-95 transition"
+              className="px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-60 active:scale-95 transition"
             >
               <ImagePlus className="w-3.5 h-3.5" />
               이미지 OCR
@@ -233,7 +233,7 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
               value={newChapterTitle}
               onChange={(e) => setNewChapterTitle(e.target.value)}
               placeholder="새 큰 챕터 제목 직접 추가 (예: 1장. 사유의 시작)"
-              className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             <button
               type="submit"
@@ -248,12 +248,12 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
 
         {/* 2. 챕터별 요약 및 단상 (아코디언) */}
         <section className="space-y-2.5">
-          <h3 className="text-xs font-bold text-stone-500 dark:text-zinc-400 px-1">
+          <h3 className="text-xs font-bold text-zinc-500 dark:text-zinc-400 px-1">
             2. 챕터별 요약 및 단상 (터치해 펼치기)
           </h3>
 
           {sortedChapters.length === 0 ? (
-            <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-dashed border-stone-200 dark:border-zinc-800 text-center text-xs text-stone-400 dark:text-zinc-500 leading-relaxed">
+            <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-dashed border-zinc-200 dark:border-zinc-800 text-center text-xs text-zinc-400 dark:text-zinc-500 leading-relaxed">
               위 버튼으로 불러온 목차를 AI로 정제하거나 목차 사진을 촬영해 보세요.
               <br />
               큰 챕터별 아코디언 요약 칸이 자동으로 만들어집니다.
@@ -268,7 +268,7 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
                   className={`rounded-3xl bg-white dark:bg-zinc-900 border transition overflow-hidden ${
                     isOpen
                       ? 'border-indigo-400 dark:border-indigo-600 shadow-sm'
-                      : 'border-stone-200/80 dark:border-zinc-800'
+                      : 'border-zinc-200/80 dark:border-zinc-800'
                   }`}
                 >
                   <button
@@ -281,12 +281,12 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
                         className={`w-6 h-6 rounded-lg text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums ${
                           hasContent
                             ? 'bg-indigo-600 text-white'
-                            : 'bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400'
+                            : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'
                         }`}
                       >
                         {idx + 1}
                       </span>
-                      <span className="text-sm font-bold text-stone-900 dark:text-zinc-100 truncate">
+                      <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
                         {ch.title}
                       </span>
                     </div>
@@ -297,28 +297,28 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
                         </span>
                       )}
                       {isOpen ? (
-                        <ChevronUp className="w-4 h-4 text-stone-400" />
+                        <ChevronUp className="w-4 h-4 text-zinc-400" />
                       ) : (
-                        <ChevronDown className="w-4 h-4 text-stone-400" />
+                        <ChevronDown className="w-4 h-4 text-zinc-400" />
                       )}
                     </div>
                   </button>
 
                   {isOpen && (
-                    <div className="px-4 pb-4 pt-1 border-t border-stone-100 dark:border-zinc-800/80 space-y-3">
+                    <div className="px-4 pb-4 pt-1 border-t border-zinc-100 dark:border-zinc-800/80 space-y-3">
                       <div className="flex items-center gap-1.5">
                         <input
                           type="text"
                           value={ch.title}
                           onChange={(e) => updateChapter(ch.id, { title: e.target.value })}
-                          className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-xs font-bold"
+                          className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs font-bold"
                           placeholder="챕터 제목"
                         />
                         <button
                           type="button"
                           disabled={idx === 0}
                           onClick={() => moveChapter(idx, -1)}
-                          className="p-1.5 rounded-lg bg-stone-100 dark:bg-zinc-800 disabled:opacity-30"
+                          className="p-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 disabled:opacity-30"
                           aria-label="위로 이동"
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
@@ -327,7 +327,7 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
                           type="button"
                           disabled={idx === sortedChapters.length - 1}
                           onClick={() => moveChapter(idx, 1)}
-                          className="p-1.5 rounded-lg bg-stone-100 dark:bg-zinc-800 disabled:opacity-30"
+                          className="p-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 disabled:opacity-30"
                           aria-label="아래로 이동"
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
@@ -351,12 +351,12 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
                           onChange={(e) => updateChapter(ch.id, { summary: e.target.value })}
                           rows={4}
                           placeholder="이 챕터의 핵심 논지, 개념, 근거를 요약해 보세요."
-                          className="w-full mt-1 px-3 py-2.5 rounded-2xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full mt-1 px-3 py-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         />
                       </div>
 
                       <div>
-                        <label className="text-[11px] font-semibold text-stone-600 dark:text-zinc-400">
+                        <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
                           나의 단상 (느낀 점 · 질문)
                         </label>
                         <textarea
@@ -364,7 +364,7 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
                           onChange={(e) => updateChapter(ch.id, { thoughts: e.target.value })}
                           rows={3}
                           placeholder="읽으며 떠오른 생각, 동의하거나 의문이 든 지점을 적어 보세요."
-                          className="w-full mt-1 px-3 py-2.5 rounded-2xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full mt-1 px-3 py-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         />
                       </div>
                     </div>
@@ -381,10 +381,10 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
   // subTab === 'review' -> 3. 최종 전체 요약 & 감상 + 4. 인상 깊은 문장(밑줄)
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3 py-3.5 space-y-2.5">
+      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3 py-3.5 space-y-2.5">
         <div className="flex items-center gap-2">
           <FileText className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-          <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+          <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
             3. 최종 전체 요약 & 감상
           </h3>
         </div>
@@ -393,7 +393,7 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
           onChange={(e) => onUpdateBook({ review: e.target.value })}
           rows={8}
           placeholder="책 전체의 핵심 요점, 저자가 궁극적으로 말하고자 하는 바, 나만의 결론과 감상을 종합 정리해 보세요."
-          className="w-full px-3.5 py-3 rounded-2xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="w-full px-3.5 py-3 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500"
         />
       </section>
 

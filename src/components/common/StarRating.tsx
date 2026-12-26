@@ -66,7 +66,7 @@ export const StarRatingInput: React.FC<StarRatingInputProps> = ({
             <button
               type="button"
               onClick={() => onChange(null)}
-              className="text-xs px-2 py-1 rounded-lg bg-stone-200/80 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300"
+              className="text-xs px-2 py-1 rounded-lg bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
             >
               초기화
             </button>
@@ -84,7 +84,7 @@ export const StarRatingInput: React.FC<StarRatingInputProps> = ({
             className={`shrink-0 px-2 py-1 rounded-lg text-xs font-medium tabular-nums transition ${
               value === s
                 ? 'bg-amber-500 text-white shadow-sm'
-                : 'bg-stone-100 dark:bg-zinc-800/90 text-stone-600 dark:text-zinc-400'
+                : 'bg-zinc-100 dark:bg-zinc-800/90 text-zinc-600 dark:text-zinc-400'
             }`}
           >
             {s.toFixed(1)}

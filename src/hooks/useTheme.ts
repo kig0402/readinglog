@@ -31,7 +31,7 @@ export function useTheme(mode: ThemeMode, fontSize: FontSizeMode = 'normal') {
       root.classList.remove('dark');
     }
 
-    const bgHex = isDark ? '#121417' : '#FAF8F4';
+    const bgHex = isDark ? '#0B0D10' : '#FFFFFF';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', bgHex);

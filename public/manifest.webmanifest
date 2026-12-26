@@ -4,8 +4,8 @@
   "description": "나만의 독서 기록, 챕터 요약, AI 독서 토론을 한 손으로 관리하는 개인 맞춤형 독서 앱",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#FAF8F4",
-  "theme_color": "#2E6F56",
+  "background_color": "#FFFFFF",
+  "theme_color": "#18181B",
   "orientation": "portrait",
   "icons": [
     {

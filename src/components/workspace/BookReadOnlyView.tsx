@@ -79,14 +79,14 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
     sortedAiLogs.length > 0;
 
   return (
-    <div className="min-h-full bg-[#FAF8F4] dark:bg-[#121417] pb-16">
+    <div className="min-h-full bg-white dark:bg-[#0B0D10] pb-16">
       {/* Sticky Top Bar */}
-      <header className="sticky top-0 z-30 pt-safe bg-[#FAF8F4]/92 dark:bg-[#121417]/92 backdrop-blur-md border-b border-stone-200/70 dark:border-zinc-800/80">
+      <header className="sticky top-0 z-30 pt-safe bg-white/95 dark:bg-[#0B0D10]/95 backdrop-blur-md border-b border-zinc-200/70 dark:border-zinc-800/80">
         <div className="h-12 px-2.5 flex items-center justify-between gap-2 max-w-lg mx-auto">
           <button
             type="button"
             onClick={onBack}
-            className="p-2 -ml-1 rounded-full hover:bg-stone-200/70 dark:hover:bg-zinc-800 active:scale-95 transition flex items-center gap-1 text-stone-700 dark:text-zinc-200 shrink-0"
+            className="p-2 -ml-1 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 active:scale-95 transition flex items-center gap-1 text-zinc-700 dark:text-zinc-200 shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
             <span className="text-xs font-bold whitespace-nowrap">보관함</span>
@@ -96,7 +96,7 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
             <button
               type="button"
               onClick={handleCopyReview}
-              className="px-2.5 py-1.5 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-200 text-xs font-bold flex items-center gap-1 active:scale-95 transition whitespace-nowrap"
+              className="px-2.5 py-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-bold flex items-center gap-1 active:scale-95 transition whitespace-nowrap"
             >
               <Copy className="w-3.5 h-3.5" />
               복사
@@ -104,7 +104,7 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
             <button
               type="button"
               onClick={onEdit}
-              className="px-3 py-1.5 rounded-full bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center gap-1 active:scale-95 transition whitespace-nowrap"
+              className="px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900 text-xs font-bold flex items-center gap-1 active:scale-95 transition whitespace-nowrap"
             >
               <Edit3 className="w-3.5 h-3.5" />
               편집
@@ -115,7 +115,7 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
 
       <div className="max-w-lg mx-auto px-2.5 pt-3 space-y-3">
         {/* Book Summary Hero (Read-Only) */}
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-4 shadow-sm">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-4 shadow-sm">
           <div className="flex items-start gap-3.5">
             <BookCover coverUrl={book.coverUrl} title={book.title} type={book.type} size="lg" />
             <div className="flex-1 min-w-0">
@@ -135,15 +135,15 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
                     독서중
                   </span>
                 )}
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-400">
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
                   {book.genre}
                 </span>
               </div>
 
-              <h1 className="text-base font-extrabold text-stone-900 dark:text-zinc-100 mt-1.5 leading-snug break-keep">
+              <h1 className="text-base font-extrabold text-zinc-900 dark:text-zinc-100 mt-1.5 leading-snug break-keep">
                 {book.title}
               </h1>
-              <p className="text-xs text-stone-500 dark:text-zinc-400 mt-1">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                 {book.author || '저자 미상'}
                 {book.publisher ? ` · ${book.publisher}` : ''}
                 {book.totalPages ? ` · ${book.totalPages}p` : ''}
@@ -158,7 +158,7 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
               </div>
 
               {/* Dates */}
-              <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-2">
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-2">
                 {book.status === 'completed'
                   ? `${formatKoreanDate(book.startDate)} ~ ${formatKoreanDate(book.endDate)} (${completedDays}일 만에 완독)`
                   : book.status === 'dropped'
@@ -175,14 +175,14 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
                 <span>중단 지점: {book.droppedPoint || '미기재'}</span>
               </div>
               {book.droppedReason.trim() && (
-                <p className="text-xs text-stone-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
                   {book.droppedReason.trim()}
                 </p>
               )}
               <button
                 type="button"
                 onClick={() => onResumeBook(book.id)}
-                className="w-full py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
+                className="w-full py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 다시 읽기 (독서중으로 복귀)
@@ -193,17 +193,17 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
 
         {/* Empty State */}
         {!hasAnyNotes && (
-          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-8 text-center space-y-3">
-            <p className="text-sm font-bold text-stone-700 dark:text-zinc-200">
+          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-8 text-center space-y-3">
+            <p className="text-sm font-bold text-zinc-700 dark:text-zinc-200">
               아직 작성된 독서 기록이 없어요
             </p>
-            <p className="text-xs text-stone-400 dark:text-zinc-500">
+            <p className="text-xs text-zinc-400 dark:text-zinc-500">
               상단 [편집] 버튼을 눌러 기록을 남겨 보세요.
             </p>
             <button
               type="button"
               onClick={onEdit}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-600 text-white text-xs font-bold"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-xs font-bold"
             >
               <Edit3 className="w-3.5 h-3.5" />
               기록 작성하기
@@ -215,10 +215,10 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
         {book.type === 'literature' && (
           <>
             {book.characters.length > 0 && (
-              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
                 <div className="flex items-center gap-2">
-                  <Users className="w-4 h-4 text-brand-600 dark:text-emerald-400" />
-                  <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                  <Users className="w-4 h-4 text-zinc-900 dark:text-zinc-100" />
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                     등장인물 ({book.characters.length})
                   </h2>
                 </div>
@@ -226,13 +226,13 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
                   {book.characters.map((ch) => (
                     <div
                       key={ch.id}
-                      className="p-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950/70 border border-stone-200/60 dark:border-zinc-800"
+                      className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/60 dark:border-zinc-800"
                     >
-                      <p className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                      <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                         {ch.name}
                       </p>
                       {ch.role && (
-                        <p className="text-xs text-stone-600 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5 leading-relaxed">
                           {ch.role}
                         </p>
                       )}
@@ -243,10 +243,10 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
             )}
 
             {book.events.length > 0 && (
-              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
                 <div className="flex items-center gap-2">
                   <ListChecks className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                  <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                     주요 사건 로그 ({book.events.length})
                   </h2>
                 </div>
@@ -254,12 +254,12 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
                   {book.events.map((ev, idx) => (
                     <div
                       key={ev.id}
-                      className="p-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950/70 border border-stone-200/60 dark:border-zinc-800 flex items-start gap-2.5"
+                      className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/60 dark:border-zinc-800 flex items-start gap-2.5"
                     >
                       <span className="shrink-0 mt-0.5 text-[11px] font-bold px-2 py-0.5 rounded-lg bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300">
                         {ev.location || `#${idx + 1}`}
                       </span>
-                      <p className="text-sm text-stone-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                      <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
                         {ev.summary}
                       </p>
                     </div>
@@ -269,26 +269,26 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
             )}
 
             {book.fullPlot.trim() && (
-              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2">
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2">
                 <div className="flex items-center gap-2">
-                  <BookText className="w-4 h-4 text-brand-600 dark:text-emerald-400" />
-                  <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                  <BookText className="w-4 h-4 text-zinc-900 dark:text-zinc-100" />
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                     전체 줄거리
                   </h2>
                 </div>
-                <p className="text-sm text-stone-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
                   {book.fullPlot.trim()}
                 </p>
               </section>
             )}
 
             {book.review.trim() && (
-              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2">
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2">
                 <div className="flex items-center gap-2">
                   <Heart className="w-4 h-4 text-rose-500" />
-                  <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">나의 감상</h2>
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">나의 감상</h2>
                 </div>
-                <p className="text-sm text-stone-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
                   {book.review.trim()}
                 </p>
               </section>
@@ -300,10 +300,10 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
         {book.type === 'nonfiction' && (
           <>
             {filledChapters.length > 0 && (
-              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-3">
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-3">
                 <div className="flex items-center gap-2">
                   <BookMarked className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                  <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                     챕터별 요약 및 단상 ({filledChapters.length})
                   </h2>
                 </div>
@@ -311,18 +311,18 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
                   {filledChapters.map((ch, idx) => (
                     <div
                       key={ch.id}
-                      className="p-3 rounded-xl bg-stone-50 dark:bg-zinc-950/70 border border-stone-200/60 dark:border-zinc-800 space-y-1.5"
+                      className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/60 dark:border-zinc-800 space-y-1.5"
                     >
                       <h3 className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300">
                         {idx + 1}. {ch.title}
                       </h3>
                       {ch.summary.trim() && (
-                        <p className="text-sm text-stone-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                        <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
                           {ch.summary.trim()}
                         </p>
                       )}
                       {ch.thoughts.trim() && (
-                        <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed whitespace-pre-wrap pt-1 border-t border-stone-200/60 dark:border-zinc-800">
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed whitespace-pre-wrap pt-1 border-t border-zinc-200/60 dark:border-zinc-800">
                           💭 {ch.thoughts.trim()}
                         </p>
                       )}
@@ -333,14 +333,14 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
             )}
 
             {book.review.trim() && (
-              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2">
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2">
                 <div className="flex items-center gap-2">
                   <FileText className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                  <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                     최종 전체 요약 & 감상
                   </h2>
                 </div>
-                <p className="text-sm text-stone-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
                   {book.review.trim()}
                 </p>
               </section>
@@ -350,10 +350,10 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
 
         {/* Shared Quotes */}
         {book.quotes.length > 0 && (
-          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
+          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
             <div className="flex items-center gap-2">
               <Quote className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+              <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                 인상 깊은 문장 ({book.quotes.length})
               </h2>
             </div>
@@ -363,11 +363,11 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
                   key={q.id}
                   className="p-3 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border-l-4 border-amber-400 dark:border-amber-600"
                 >
-                  <p className="text-sm text-stone-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                  <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
                     “{q.text}”
                   </p>
                   {(q.page || q.memo) && (
-                    <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-1">
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
                       {q.page ? `p.${q.page}` : ''}
                       {q.page && q.memo ? ' · ' : ''}
                       {q.memo || ''}
@@ -381,10 +381,10 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
 
         {/* Saved AI Discussion Logs */}
         {sortedAiLogs.length > 0 && (
-          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
+          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-              <h2 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+              <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                 AI 독서 토론 기록 ({sortedAiLogs.length})
               </h2>
             </div>
@@ -406,19 +406,19 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
                           {new Date(log.createdAt).toLocaleDateString('ko-KR')} ·{' '}
                           {log.persona === 'warm_partner' ? '다정한 파트너' : '날카로운 질문자'}
                         </span>
-                        <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100 mt-0.5">
+                        <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">
                           {log.summaryTitle}
                         </h3>
                       </div>
                       {isOpen ? (
-                        <ChevronUp className="w-4 h-4 text-stone-400 shrink-0 mt-1" />
+                        <ChevronUp className="w-4 h-4 text-zinc-400 shrink-0 mt-1" />
                       ) : (
-                        <ChevronDown className="w-4 h-4 text-stone-400 shrink-0 mt-1" />
+                        <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0 mt-1" />
                       )}
                     </button>
                     {isOpen && (
                       <div className="px-3 pb-3 pt-1 border-t border-violet-200/50 dark:border-violet-900/40">
-                        <p className="text-xs text-stone-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                        <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
                           {log.summaryBody}
                         </p>
                       </div>

@@ -298,14 +298,14 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
     >
       {/* Mode switcher */}
       {step === 'search' && (
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-stone-200/70 dark:bg-zinc-800/80 mb-3.5">
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-zinc-200/70 dark:bg-zinc-800/80 mb-3.5">
           <button
             type="button"
             onClick={() => setMode('search')}
             className={`py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5 transition ${
               mode === 'search'
-                ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-zinc-100 shadow-sm'
-                : 'text-stone-500 dark:text-zinc-400'
+                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-sm'
+                : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
             <Search className="w-4 h-4" />
@@ -316,8 +316,8 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
             onClick={() => setMode('manual')}
             className={`py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5 transition ${
               mode === 'manual'
-                ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-zinc-100 shadow-sm'
-                : 'text-stone-500 dark:text-zinc-400'
+                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-sm'
+                : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
             <PenLine className="w-4 h-4" />
@@ -340,7 +340,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
               className={`flex-1 py-2.5 px-3 rounded-xl text-sm font-bold border transition whitespace-nowrap ${
                 searchSource === 'yes24'
                   ? 'bg-sky-50 dark:bg-sky-950/50 border-sky-500 text-sky-800 dark:text-sky-300'
-                  : 'bg-white dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-500 dark:text-zinc-400'
+                  : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400'
               }`}
             >
               예스24
@@ -354,7 +354,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
               className={`flex-1 py-2.5 px-3 rounded-xl text-sm font-bold border transition whitespace-nowrap ${
                 searchSource === 'google'
                   ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-800 dark:text-emerald-300'
-                  : 'bg-white dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-500 dark:text-zinc-400'
+                  : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400'
               }`}
             >
               Google Books
@@ -392,12 +392,12 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                     ? '책 제목, 작가 또는 ISBN-13 검색 (예스24)'
                     : '책 제목, 작가 또는 ISBN 검색 (Google Books)'
                 }
-                className="flex-1 px-4 py-3 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm text-stone-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="flex-1 px-4 py-3 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-200"
               />
               <button
                 type="submit"
                 disabled={searching || !query.trim()}
-                className="px-4 py-3 rounded-2xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-sm font-semibold shrink-0 flex items-center gap-1.5 active:scale-95 transition"
+                className="px-4 py-3 rounded-2xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-50 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900 text-sm font-semibold shrink-0 flex items-center gap-1.5 active:scale-95 transition"
               >
                 {searching ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -425,7 +425,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                     className={`px-3 py-1 rounded-full text-xs font-medium transition ${
                       yes24Category === cat
                         ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                        : 'bg-stone-200/70 text-stone-600 dark:bg-zinc-800 dark:text-zinc-400'
+                        : 'bg-zinc-200/70 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
                     }`}
                   >
                     {label}
@@ -449,7 +449,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                     className={`px-3 py-1 rounded-full text-xs font-medium transition ${
                       googleQueryType === qt
                         ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                        : 'bg-stone-200/70 text-stone-600 dark:bg-zinc-800 dark:text-zinc-400'
+                        : 'bg-zinc-200/70 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
                     }`}
                   >
                     {label}
@@ -479,7 +479,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
 
           {results.length > 0 && (
             <div className="space-y-2.5 pt-1">
-              <p className="text-xs text-stone-500 dark:text-zinc-400">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 검색 결과 {results.length}건 · 선택하면 상세 정보
                 {searchSource === 'yes24' ? '(페이지·목차 포함)' : ''}를 불러옵니다
               </p>
@@ -492,7 +492,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                     type="button"
                     disabled={Boolean(lookingUpId)}
                     onClick={() => handleSelectBook(item)}
-                    className="w-full text-left p-3 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 hover:border-brand-500 flex items-start gap-3 active:scale-[0.99] transition"
+                    className="w-full text-left p-3 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 flex items-start gap-3 active:scale-[0.99] transition"
                   >
                     <BookCover
                       coverUrl={item.cover}
@@ -502,27 +502,27 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                     />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100 line-clamp-2 leading-snug">
+                        <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 line-clamp-2 leading-snug">
                           {item.title}
                         </h3>
                         {isBusy && (
-                          <Loader2 className="w-4 h-4 animate-spin text-brand-600 shrink-0" />
+                          <Loader2 className="w-4 h-4 animate-spin text-zinc-900 dark:text-zinc-100 shrink-0" />
                         )}
                       </div>
-                      <p className="text-xs text-stone-600 dark:text-zinc-400 mt-1 truncate">
+                      <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 truncate">
                         {item.author || '저자 미상'}
                       </p>
                       <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                         {item.publisher && (
-                          <span className="text-[11px] px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300">
+                          <span className="text-[11px] px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
                             {item.publisher}
                           </span>
                         )}
-                        <span className="text-[11px] px-2 py-0.5 rounded-md bg-brand-50 dark:bg-brand-700/20 text-brand-700 dark:text-emerald-300 font-medium">
+                        <span className="text-[11px] px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-medium">
                           {item.genre}
                         </span>
                         {item.totalPages && (
-                          <span className="text-[11px] text-stone-400">{item.totalPages}p</span>
+                          <span className="text-[11px] text-zinc-400">{item.totalPages}p</span>
                         )}
                         {item.rawToc && (
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 font-semibold">
@@ -536,13 +536,13 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
               })}
 
               {searchSource === 'yes24' && (
-                <div className="pt-1 flex items-center justify-center gap-1 text-[11px] text-stone-400 dark:text-zinc-500">
+                <div className="pt-1 flex items-center justify-center gap-1 text-[11px] text-zinc-400 dark:text-zinc-500">
                   <span>도서 정보 제공:</span>
                   <a
                     href="https://www.yes24.com"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="underline inline-flex items-center gap-0.5 hover:text-stone-600"
+                    className="underline inline-flex items-center gap-0.5 hover:text-zinc-600"
                   >
                     예스24
                     <ExternalLink className="w-2.5 h-2.5" />
@@ -561,7 +561,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
             <button
               type="button"
               onClick={() => setStep('search')}
-              className="text-xs font-semibold text-brand-600 dark:text-emerald-400 underline underline-offset-2"
+              className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 underline underline-offset-2"
             >
               ← 검색 결과로 돌아가기
             </button>
@@ -569,7 +569,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
 
           {/* Book Type Selection */}
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
+            <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
               도서 유형 선택 (기록 템플릿 결정)
             </label>
             <div className="grid grid-cols-2 gap-2.5">
@@ -578,19 +578,19 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                 onClick={() => setType('literature')}
                 className={`p-3 rounded-2xl border-2 text-left transition ${
                   type === 'literature'
-                    ? 'border-brand-600 bg-brand-50/70 dark:bg-emerald-950/30 dark:border-emerald-500'
-                    : 'border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900'
+                    ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-100/80 dark:bg-zinc-800/60 dark:border-zinc-200'
+                    : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                  <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                     문학
                   </span>
                   {type === 'literature' && (
-                    <Check className="w-4 h-4 text-brand-600 dark:text-emerald-400" />
+                    <Check className="w-4 h-4 text-zinc-900 dark:text-zinc-100" />
                   )}
                 </div>
-                <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-1">
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
                   등장인물 · 사건 로그 · 줄거리 · 감상
                 </p>
               </button>
@@ -601,18 +601,18 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                 className={`p-3 rounded-2xl border-2 text-left transition ${
                   type === 'nonfiction'
                     ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/30 dark:border-indigo-500'
-                    : 'border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900'
+                    : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+                  <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                     비문학
                   </span>
                   {type === 'nonfiction' && (
                     <Check className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                   )}
                 </div>
-                <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-1">
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
                   큰 챕터 목차 · 아코디언 요약 · 종합 검토
                 </p>
               </button>
@@ -624,7 +624,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
             <BookCover coverUrl={coverUrl} title={title || '새 책'} type={type} size="md" />
             <div className="flex-1 space-y-2.5 min-w-0">
               <div>
-                <label className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
+                <label className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
                   책 제목 *
                 </label>
                 <input
@@ -632,11 +632,11 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="책 제목 입력"
-                  className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+                  className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
                 />
               </div>
               <div>
-                <label className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
+                <label className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
                   작가
                 </label>
                 <input
@@ -644,7 +644,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                   value={author}
                   onChange={(e) => setAuthor(e.target.value)}
                   placeholder="저자 이름"
-                  className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+                  className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
                 />
               </div>
             </div>
@@ -652,7 +652,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
+              <label className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
                 출판사
               </label>
               <input
@@ -660,17 +660,17 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                 value={publisher}
                 onChange={(e) => setPublisher(e.target.value)}
                 placeholder="출판사"
-                className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+                className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               />
             </div>
             <div>
-              <label className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
+              <label className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
                 장르
               </label>
               <select
                 value={allGenres.includes(genre) ? genre : allGenres[0]}
                 onChange={(e) => setGenre(e.target.value)}
-                className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+                className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               >
                 {allGenres.map((g) => (
                   <option key={g} value={g}>
@@ -683,18 +683,18 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
+              <label className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
                 독서 시작일
               </label>
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+                className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               />
             </div>
             <div>
-              <label className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
+              <label className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
                 전체 페이지 수
               </label>
               <input
@@ -703,14 +703,14 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                 value={totalPages}
                 onChange={(e) => setTotalPages(e.target.value)}
                 placeholder="예: 368"
-                className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+                className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               />
             </div>
           </div>
 
           {mode === 'manual' && (
             <div>
-              <label className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
+              <label className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
                 표지 이미지 URL (선택)
               </label>
               <input
@@ -718,7 +718,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                 value={coverUrl}
                 onChange={(e) => setCoverUrl(e.target.value)}
                 placeholder="https://..."
-                className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+                className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               />
             </div>
           )}
@@ -777,7 +777,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                 />
               </div>
               {chapters.length > 0 && (
-                <ul className="space-y-1 max-h-32 overflow-y-auto text-xs text-stone-700 dark:text-zinc-300 pt-1">
+                <ul className="space-y-1 max-h-32 overflow-y-auto text-xs text-zinc-700 dark:text-zinc-300 pt-1">
                   {chapters.map((c, idx) => (
                     <li key={idx} className="flex items-center justify-between gap-2">
                       <span className="truncate">
@@ -800,7 +800,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
           <button
             type="button"
             onClick={handleSaveBook}
-            className="w-full py-3.5 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-md active:scale-[0.99] transition flex items-center justify-center gap-2"
+            className="w-full py-3.5 rounded-2xl bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900 font-bold text-sm shadow-md active:scale-[0.99] transition flex items-center justify-center gap-2"
           >
             <BookOpen className="w-4 h-4" />
             독서 시작하기

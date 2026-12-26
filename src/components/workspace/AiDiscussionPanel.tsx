@@ -170,19 +170,19 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
   return (
     <div className="space-y-4">
       {/* Options Card: Spoiler-Free + Persona */}
-      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3 py-3 space-y-3">
+      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3 py-3 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             {spoilerFree ? (
               <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             ) : (
-              <ShieldOff className="w-4 h-4 text-stone-400" />
+              <ShieldOff className="w-4 h-4 text-zinc-400" />
             )}
             <div>
-              <p className="text-xs font-bold text-stone-900 dark:text-zinc-100">
+              <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
                 스포일러 방지 모드
               </p>
-              <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                 {spoilerFree
                   ? '내가 적은 내용 이후 줄거리·결말을 절대 언급하지 않음'
                   : '작품 전체 맥락과 결말을 포함해 자유롭게 토론'}
@@ -196,21 +196,21 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
             className={`px-3 py-1.5 rounded-full text-xs font-extrabold transition shrink-0 ${
               spoilerFree
                 ? 'bg-emerald-600 text-white'
-                : 'bg-stone-200 dark:bg-zinc-800 text-stone-600 dark:text-zinc-400'
+                : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
             }`}
           >
             {spoilerFree ? 'ON' : 'OFF'}
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-stone-100 dark:border-zinc-800">
+        <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-zinc-100 dark:border-zinc-800">
           <button
             type="button"
             onClick={() => setPersona('warm_partner')}
             className={`py-2 px-2.5 rounded-xl text-xs font-bold transition ${
               persona === 'warm_partner'
                 ? 'bg-violet-600 text-white shadow-sm'
-                : 'bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300'
+                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
             }`}
           >
             ☕ 다정한 독서모임 파트너
@@ -221,7 +221,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
             className={`py-2 px-2.5 rounded-xl text-xs font-bold transition ${
               persona === 'sharp_questioner'
                 ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-sm'
-                : 'bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300'
+                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
             }`}
           >
             🔍 날카로운 질문자
@@ -244,11 +244,11 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
       </section>
 
       {/* Active Chat Box */}
-      <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 overflow-hidden flex flex-col">
-        <div className="px-4 py-3 border-b border-stone-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+      <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 overflow-hidden flex flex-col">
+        <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-            <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+            <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
               {book.type === 'literature' ? 'AI 작품 토론' : 'AI 종합 검토 & 토론'}
             </h3>
           </div>
@@ -257,7 +257,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
               <button
                 type="button"
                 onClick={handleNewChat}
-                className="px-2.5 py-1 rounded-xl bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 text-[11px] font-semibold flex items-center gap-1"
+                className="px-2.5 py-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-[11px] font-semibold flex items-center gap-1"
               >
                 <MessageSquarePlus className="w-3 h-3" />새 대화
               </button>
@@ -281,10 +281,10 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
         </div>
 
         {/* Messages area */}
-        <div className="p-3.5 space-y-3 max-h-[420px] overflow-y-auto bg-stone-50/50 dark:bg-zinc-950/40">
+        <div className="p-3.5 space-y-3 max-h-[420px] overflow-y-auto bg-zinc-50/50 dark:bg-zinc-950/40">
           {messages.length === 0 ? (
             <div className="space-y-2.5 py-2">
-              <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
                 내가 작성한{' '}
                 {book.type === 'literature'
                   ? '등장인물·사건·줄거리·감상·밑줄'
@@ -297,7 +297,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
                     key={idx}
                     type="button"
                     onClick={() => handleSend(qp)}
-                    className="w-full text-left p-3 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 hover:border-violet-400 text-xs text-stone-700 dark:text-zinc-300 leading-relaxed active:scale-[0.99] transition"
+                    className="w-full text-left p-3 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-violet-400 text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed active:scale-[0.99] transition"
                   >
                     “{qp}”
                   </button>
@@ -313,8 +313,8 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
                 <div
                   className={`max-w-[88%] px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
                     m.role === 'user'
-                      ? 'bg-brand-600 text-white rounded-br-md'
-                      : 'bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 text-stone-800 dark:text-zinc-200 rounded-bl-md'
+                      ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 rounded-br-md'
+                      : 'bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-bl-md'
                   }`}
                 >
                   {m.text}
@@ -325,7 +325,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
 
           {sending && (
             <div className="flex justify-start">
-              <div className="px-3.5 py-2.5 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 text-xs text-stone-500 flex items-center gap-2">
+              <div className="px-3.5 py-2.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-xs text-zinc-500 flex items-center gap-2">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-600" />
                 기록을 읽고 답변을 정리하는 중…
               </div>
@@ -340,7 +340,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
             e.preventDefault();
             handleSend();
           }}
-          className="p-2.5 border-t border-stone-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center gap-2"
+          className="p-2.5 border-t border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center gap-2"
         >
           <textarea
             value={input}
@@ -357,7 +357,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
                 handleSend();
               }
             }}
-            className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm leading-snug resize-none min-h-[44px] max-h-28 overflow-y-auto focus:outline-none focus:ring-2 focus:ring-violet-500"
+            className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm leading-snug resize-none min-h-[44px] max-h-28 overflow-y-auto focus:outline-none focus:ring-2 focus:ring-violet-500"
           />
           <button
             type="submit"
@@ -373,13 +373,13 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
       {/* Permanently Saved AI Discussion Logs */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between px-1">
-          <h4 className="text-xs font-bold text-stone-600 dark:text-zinc-400">
+          <h4 className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
             영구 저장된 AI 토론 기록 ({sortedLogs.length}건)
           </h4>
         </div>
 
         {sortedLogs.length === 0 ? (
-          <div className="p-4 rounded-2xl bg-white/70 dark:bg-zinc-900/60 border border-dashed border-stone-200 dark:border-zinc-800 text-center text-xs text-stone-400">
+          <div className="p-4 rounded-2xl bg-white/70 dark:bg-zinc-900/60 border border-dashed border-zinc-200 dark:border-zinc-800 text-center text-xs text-zinc-400">
             토론 후 상단의 [요약 영구 저장]을 누르면 핵심 논점이 이 책에 영구 보관됩니다.
           </div>
         ) : (
@@ -389,7 +389,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
             return (
               <div
                 key={log.id}
-                className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 overflow-hidden"
+                className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 overflow-hidden"
               >
                 <button
                   type="button"
@@ -401,22 +401,22 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300">
                         {log.persona === 'warm_partner' ? '다정한 파트너' : '날카로운 질문자'}
                       </span>
-                      <span className="text-[11px] text-stone-400">{dateText}</span>
+                      <span className="text-[11px] text-zinc-400">{dateText}</span>
                     </div>
-                    <h5 className="text-sm font-bold text-stone-900 dark:text-zinc-100 mt-1">
+                    <h5 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-1">
                       {log.summaryTitle}
                     </h5>
                   </div>
                   {isOpen ? (
-                    <ChevronUp className="w-4 h-4 text-stone-400 shrink-0 mt-1" />
+                    <ChevronUp className="w-4 h-4 text-zinc-400 shrink-0 mt-1" />
                   ) : (
-                    <ChevronDown className="w-4 h-4 text-stone-400 shrink-0 mt-1" />
+                    <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0 mt-1" />
                   )}
                 </button>
 
                 {isOpen && (
-                  <div className="px-3.5 pb-3.5 pt-1 border-t border-stone-100 dark:border-zinc-800 space-y-3">
-                    <p className="text-xs text-stone-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                  <div className="px-3.5 pb-3.5 pt-1 border-t border-zinc-100 dark:border-zinc-800 space-y-3">
+                    <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
                       {log.summaryBody}
                     </p>
                     <div className="flex items-center justify-between gap-2 pt-1">
@@ -430,7 +430,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => onDeleteAiLog(log.id)}
-                        className="p-1.5 text-stone-400 hover:text-rose-500"
+                        className="p-1.5 text-zinc-400 hover:text-rose-500"
                         aria-label="토론 기록 삭제"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

@@ -46,8 +46,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var rootContainer: FrameLayout
     private val appUrl = "https://kig0402.github.io/readinglog/"
-    private val lightBg = Color.parseColor("#FAF8F4")
-    private val darkBg = Color.parseColor("#121417")
+    private val lightBg = Color.parseColor("#FFFFFF")
+    private val darkBg = Color.parseColor("#0B0D10")
     private val httpExecutor = Executors.newCachedThreadPool()
 
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null

@@ -162,14 +162,14 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     book.status === 'completed' ? diffDaysInclusive(book.startDate, book.endDate) : null;
 
   return (
-    <div className="min-h-full bg-[#FAF8F4] dark:bg-[#121417] pb-16">
+    <div className="min-h-full bg-white dark:bg-[#0B0D10] pb-16">
       {/* Sticky Top Bar */}
-      <header className="sticky top-0 z-30 pt-safe bg-[#FAF8F4]/92 dark:bg-[#121417]/92 backdrop-blur-md border-b border-stone-200/70 dark:border-zinc-800/80">
+      <header className="sticky top-0 z-30 pt-safe bg-white/95 dark:bg-[#0B0D10]/95 backdrop-blur-md border-b border-zinc-200/70 dark:border-zinc-800/80">
         <div className="h-12 px-3 flex items-center justify-between gap-2 max-w-lg mx-auto">
           <button
             type="button"
             onClick={onBack}
-            className="p-2 -ml-1 rounded-full hover:bg-stone-200/70 dark:hover:bg-zinc-800 active:scale-95 transition flex items-center gap-1 text-stone-700 dark:text-zinc-200"
+            className="p-2 -ml-1 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 active:scale-95 transition flex items-center gap-1 text-zinc-700 dark:text-zinc-200"
           >
             <ArrowLeft className="w-5 h-5" />
             <span className="text-xs font-bold">목록</span>
@@ -179,7 +179,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             <button
               type="button"
               onClick={handleCopyReview}
-              className="px-3 py-1.5 rounded-full bg-brand-50 dark:bg-emerald-950/60 text-brand-700 dark:text-emerald-300 border border-brand-200/70 dark:border-emerald-900 text-xs font-bold flex items-center gap-1 active:scale-95 transition"
+              className="px-3 py-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 text-xs font-bold flex items-center gap-1 active:scale-95 transition"
             >
               <Copy className="w-3.5 h-3.5" />
               감상문 복사
@@ -187,7 +187,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             <button
               type="button"
               onClick={openMetaSheet}
-              className="p-2 rounded-full text-stone-500 hover:bg-stone-200/70 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              className="p-2 rounded-full text-zinc-500 hover:bg-zinc-200/70 dark:text-zinc-400 dark:hover:bg-zinc-800"
               aria-label="도서 정보 수정"
             >
               <Edit3 className="w-4 h-4" />
@@ -198,7 +198,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
       <div className="max-w-lg mx-auto px-2 pt-3 space-y-3">
         {/* Book Hero Card */}
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3 py-3.5 shadow-sm space-y-3">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3 py-3.5 shadow-sm space-y-3">
           <div className="flex items-start gap-3.5">
             <BookCover coverUrl={book.coverUrl} title={book.title} type={book.type} size="md" />
             <div className="flex-1 min-w-0">
@@ -206,21 +206,21 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 <span
                   className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
                     book.type === 'literature'
-                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
+                      ? 'bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
                       : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
                   }`}
                 >
                   {book.type === 'literature' ? '문학 템플릿' : '비문학 템플릿'}
                 </span>
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-400">
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
                   {book.genre}
                 </span>
               </div>
 
-              <h1 className="text-base font-extrabold text-stone-900 dark:text-zinc-100 mt-1.5 leading-snug break-keep">
+              <h1 className="text-base font-extrabold text-zinc-900 dark:text-zinc-100 mt-1.5 leading-snug break-keep">
                 {book.title}
               </h1>
-              <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                 {book.author || '저자 미상'}
                 {book.publisher ? ` · ${book.publisher}` : ''}
                 {book.totalPages ? ` · ${book.totalPages}p` : ''}
@@ -228,7 +228,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
               <div className="mt-2 flex items-center gap-2 flex-wrap">
                 {book.status === 'reading' && (
-                  <span className="text-xs font-bold text-brand-700 dark:text-emerald-400">
+                  <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
                     {formatKoreanDate(book.startDate)} 시작 · D+{diffDaysInclusive(book.startDate)}
                   </span>
                 )}
@@ -280,7 +280,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={openCompleteSheet}
-                className="py-2 rounded-2xl bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-200 text-xs font-bold"
+                className="py-2 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-bold"
               >
                 완독일 · 별점 수정
               </button>
@@ -290,7 +290,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                   onResumeBook(book.id);
                   onToast('독서중 상태로 되돌렸어요.');
                 }}
-                className="py-2 rounded-2xl bg-brand-50 dark:bg-emerald-950/50 text-brand-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-center gap-1"
+                className="py-2 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-bold flex items-center justify-center gap-1"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 다시 읽기
@@ -313,7 +313,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 </button>
               </div>
               {book.droppedReason && (
-                <p className="text-xs text-stone-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
                   {book.droppedReason}
                 </p>
               )}
@@ -323,7 +323,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                   onResumeBook(book.id);
                   onToast(`《${book.title}》 다시 읽기를 시작했어요! 독서중 탭으로 복귀했습니다.`);
                 }}
-                className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition"
+                className="w-full py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900 text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition"
               >
                 <RotateCcw className="w-4 h-4" />
                 다시 읽기 (독서중으로 복귀)
@@ -333,14 +333,14 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         </section>
 
         {/* Workspace Sub-Navigation */}
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-stone-200/75 dark:bg-zinc-800/90 sticky top-[calc(3rem+max(var(--sat),0.75rem))] z-20 backdrop-blur-sm">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-zinc-200/75 dark:bg-zinc-800/90 sticky top-[calc(3rem+max(var(--sat),0.75rem))] z-20 backdrop-blur-sm">
           <button
             type="button"
             onClick={() => setSection('primary')}
             className={`py-2 rounded-xl text-xs font-bold transition ${
               section === 'primary'
-                ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-zinc-100 shadow-sm'
-                : 'text-stone-600 dark:text-zinc-400'
+                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-sm'
+                : 'text-zinc-600 dark:text-zinc-400'
             }`}
           >
             {book.type === 'literature' ? '인물 · 사건' : '챕터 요약'}
@@ -350,8 +350,8 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             onClick={() => setSection('review')}
             className={`py-2 rounded-xl text-xs font-bold transition ${
               section === 'review'
-                ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-zinc-100 shadow-sm'
-                : 'text-stone-600 dark:text-zinc-400'
+                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-sm'
+                : 'text-zinc-600 dark:text-zinc-400'
             }`}
           >
             {book.type === 'literature' ? '줄거리 · 감상' : '전체 요약 · 밑줄'}
@@ -362,7 +362,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition ${
               section === 'ai'
                 ? 'bg-violet-600 text-white shadow-sm'
-                : 'text-stone-600 dark:text-zinc-400'
+                : 'text-zinc-600 dark:text-zinc-400'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
@@ -418,14 +418,14 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       >
         <div className="space-y-4">
           <div>
-            <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
+            <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
               완독일 (종료일)
             </label>
             <input
               type="date"
               value={endDateDraft}
               onChange={(e) => setEndDateDraft(e.target.value)}
-              className="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+              className="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
             />
             <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-1 font-medium">
               {formatKoreanDate(book.startDate)} ~ {formatKoreanDate(endDateDraft)} (
@@ -434,7 +434,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400 block mb-2">
+            <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 block mb-2">
               별점 (5점 만점 · 0.5점 단위)
             </label>
             <StarRatingInput
@@ -467,18 +467,18 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
+              <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
                 포기일
               </label>
               <input
                 type="date"
                 value={droppedDateDraft}
                 onChange={(e) => setDroppedDateDraft(e.target.value)}
-                className="w-full mt-1 px-3 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+                className="w-full mt-1 px-3 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
+              <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
                 중단 지점 (페이지/챕터)
               </label>
               <input
@@ -486,13 +486,13 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 value={droppedPointDraft}
                 onChange={(e) => setDroppedPointDraft(e.target.value)}
                 placeholder="예: p.142 / 3장"
-                className="w-full mt-1 px-3 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+                className="w-full mt-1 px-3 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               />
             </div>
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
+            <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
               포기 사유 메모
             </label>
             <textarea
@@ -500,12 +500,12 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               onChange={(e) => setDroppedReasonDraft(e.target.value)}
               rows={3}
               placeholder="지금은 맞지 않았던 이유나 다음에 다시 읽을 때 참고할 메모를 남겨 보세요."
-              className="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm resize-none"
+              className="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm resize-none"
             />
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400 block mb-2">
+            <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 block mb-2">
               별점 (선택 사항 · 미부여 가능)
             </label>
             <StarRatingInput
@@ -542,52 +542,52 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       >
         <div className="space-y-3">
           <div>
-            <label className="text-xs font-semibold text-stone-500">제목</label>
+            <label className="text-xs font-semibold text-zinc-500">제목</label>
             <input
               type="text"
               value={metaTitle}
               onChange={(e) => setMetaTitle(e.target.value)}
-              className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+              className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
             />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-semibold text-stone-500">작가</label>
+              <label className="text-xs font-semibold text-zinc-500">작가</label>
               <input
                 type="text"
                 value={metaAuthor}
                 onChange={(e) => setMetaAuthor(e.target.value)}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-stone-500">출판사</label>
+              <label className="text-xs font-semibold text-zinc-500">출판사</label>
               <input
                 type="text"
                 value={metaPublisher}
                 onChange={(e) => setMetaPublisher(e.target.value)}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-semibold text-stone-500">템플릿 유형</label>
+              <label className="text-xs font-semibold text-zinc-500">템플릿 유형</label>
               <select
                 value={metaType}
                 onChange={(e) => setMetaType(e.target.value as BookType)}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               >
                 <option value="literature">문학</option>
                 <option value="nonfiction">비문학</option>
               </select>
             </div>
             <div>
-              <label className="text-xs font-semibold text-stone-500">장르</label>
+              <label className="text-xs font-semibold text-zinc-500">장르</label>
               <select
                 value={allGenres.includes(metaGenre) ? metaGenre : allGenres[0]}
                 onChange={(e) => setMetaGenre(e.target.value)}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               >
                 {allGenres.map((g) => (
                   <option key={g} value={g}>
@@ -599,21 +599,21 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-semibold text-stone-500">독서 시작일</label>
+              <label className="text-xs font-semibold text-zinc-500">독서 시작일</label>
               <input
                 type="date"
                 value={metaStartDate}
                 onChange={(e) => setMetaStartDate(e.target.value)}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-stone-500">전체 페이지 수</label>
+              <label className="text-xs font-semibold text-zinc-500">전체 페이지 수</label>
               <input
                 type="number"
                 value={metaPages}
                 onChange={(e) => setMetaPages(e.target.value)}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm"
+                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               />
             </div>
           </div>
@@ -621,7 +621,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           <button
             type="button"
             onClick={handleSaveMeta}
-            className="w-full py-3 rounded-2xl bg-brand-600 text-white font-bold text-sm"
+            className="w-full py-3 rounded-2xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-bold text-sm"
           >
             변경 사항 저장
           </button>

@@ -248,19 +248,19 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     >
       <div className="space-y-5">
         {/* 1. Firebase Account Sync */}
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 space-y-3">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               {user ? (
                 <Cloud className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               ) : (
-                <CloudOff className="w-4 h-4 text-stone-400" />
+                <CloudOff className="w-4 h-4 text-zinc-400" />
               )}
-              <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                 Firebase 실시간 동기화
               </h3>
             </div>
-            <span className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
+            <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
               {user
                 ? syncStatus === 'synced'
                   ? '동기화 완료'
@@ -306,7 +306,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       setSyncBusy(false);
                     }
                   }}
-                  className="py-2 rounded-xl bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-200 text-xs font-bold flex items-center justify-center gap-1.5"
+                  className="py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-bold flex items-center justify-center gap-1.5"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${syncBusy ? 'animate-spin' : ''}`} />
                   지금 전체 동기화
@@ -329,7 +329,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="하루todo Firebase 이메일"
                 autoComplete="email"
-                className="w-full px-3 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm"
+                className="w-full px-3 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm"
               />
               <input
                 type="password"
@@ -337,14 +337,14 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="비밀번호"
                 autoComplete="current-password"
-                className="w-full px-3 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm"
+                className="w-full px-3 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm"
               />
               {authError && <p className="text-xs text-rose-600 dark:text-rose-400">{authError}</p>}
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="submit"
                   disabled={authBusy}
-                  className="py-2.5 rounded-xl bg-brand-600 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                  className="py-2.5 rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-xs font-bold flex items-center justify-center gap-1.5"
                 >
                   {authBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   로그인
@@ -353,7 +353,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   type="button"
                   disabled={authBusy}
                   onClick={handleSignUp}
-                  className="py-2.5 rounded-xl bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-200 text-xs font-bold"
+                  className="py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-bold"
                 >
                   새 계정 가입
                 </button>
@@ -363,15 +363,15 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
         </section>
 
         {/* 2. API Keys (Synced to Firebase account) */}
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 space-y-3">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <KeyRound className="w-4 h-4 text-brand-600 dark:text-emerald-400 shrink-0" />
-              <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100 truncate">
+              <KeyRound className="w-4 h-4 text-zinc-900 dark:text-zinc-100 shrink-0" />
+              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
                 API 키 설정
               </h3>
             </div>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-brand-50 dark:bg-emerald-950/60 text-brand-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shrink-0 whitespace-nowrap">
               {isNative ? '네이티브 호출' : '웹 모드'}
             </span>
           </div>
@@ -383,7 +383,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 <div className="flex items-center gap-2 min-w-0">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-stone-900 dark:text-zinc-100 whitespace-nowrap">
+                    <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
                       예스24 API
                     </p>
                     <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
@@ -396,14 +396,14 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     type="button"
                     disabled={testingYes24}
                     onClick={() => handleTestYes24(settings.yes24ApiKey)}
-                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-[11px] font-semibold text-stone-600 dark:text-zinc-300"
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300"
                   >
                     {testingYes24 ? '확인 중…' : '테스트'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditingYes24(true)}
-                    className="px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-zinc-800 text-[11px] font-semibold text-stone-600 dark:text-zinc-300"
+                    className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300"
                   >
                     변경
                   </button>
@@ -412,14 +412,14 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             ) : (
               <div className="space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
+                  <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
                     예스24 Open API Key (선택 · 목차/국내도서)
                   </label>
                   <button
                     type="button"
                     disabled={testingYes24}
                     onClick={() => handleTestYes24()}
-                    className="text-[11px] font-semibold text-brand-600 dark:text-emerald-400 shrink-0"
+                    className="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100 shrink-0"
                   >
                     {testingYes24 ? '테스트 중…' : '연결 테스트'}
                   </button>
@@ -430,19 +430,19 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     value={yes24Draft}
                     onChange={(e) => setYes24Draft(e.target.value)}
                     placeholder="yk_live_... (미입력 시 Google Books 사용)"
-                    className="w-full pl-3 pr-10 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm"
+                    className="w-full pl-3 pr-10 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm"
                   />
                   <button
                     type="button"
                     onClick={() => setShowYes24((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400"
                     aria-label="예스24 키 보기 전환"
                   >
                     {showYes24 ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-stone-400 dark:text-zinc-500">
+                  <span className="text-zinc-400 dark:text-zinc-500">
                     키가 없어도 Google Books로 바로 검색 가능
                   </span>
                   <div className="flex items-center gap-2">
@@ -453,7 +453,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                           setYes24Draft(settings.yes24ApiKey || '');
                           setEditingYes24(false);
                         }}
-                        className="text-stone-400 underline"
+                        className="text-zinc-400 underline"
                       >
                         취소
                       </button>
@@ -477,7 +477,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 <div className="flex items-center gap-2 min-w-0">
                   <CheckCircle2 className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-stone-900 dark:text-zinc-100 whitespace-nowrap">
+                    <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
                       Gemini API
                     </p>
                     <p className="text-[11px] font-semibold text-violet-700 dark:text-violet-400">
@@ -490,14 +490,14 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     type="button"
                     disabled={testingGemini}
                     onClick={() => handleTestGemini(settings.geminiApiKey)}
-                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-[11px] font-semibold text-stone-600 dark:text-zinc-300"
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300"
                   >
                     {testingGemini ? '확인 중…' : '테스트'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditingGemini(true)}
-                    className="px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-zinc-800 text-[11px] font-semibold text-stone-600 dark:text-zinc-300"
+                    className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300"
                   >
                     변경
                   </button>
@@ -506,7 +506,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             ) : (
               <div className="space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-semibold text-stone-600 dark:text-zinc-400">
+                  <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
                     Gemini API 키 (토론 · 목차 정제 · OCR)
                   </label>
                   <button
@@ -524,12 +524,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     value={geminiDraft}
                     onChange={(e) => setGeminiDraft(e.target.value)}
                     placeholder="AIza..."
-                    className="w-full pl-3 pr-10 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm"
+                    className="w-full pl-3 pr-10 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm"
                   />
                   <button
                     type="button"
                     onClick={() => setShowGemini((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400"
                     aria-label="Gemini 키 보기 전환"
                   >
                     {showGemini ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -543,7 +543,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                         setGeminiDraft(settings.geminiApiKey || '');
                         setEditingGemini(false);
                       }}
-                      className="text-stone-400 underline"
+                      className="text-zinc-400 underline"
                     >
                       취소
                     </button>
@@ -563,7 +563,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             {/* Optional Web Proxy URL */}
             {!isNative && showYes24Editor && (
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
+                <label className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
                   (선택) 웹 브라우저용 예스24 프록시 URL
                 </label>
                 <input
@@ -571,7 +571,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   value={proxyDraft}
                   onChange={(e) => setProxyDraft(e.target.value)}
                   placeholder="Android 앱에서는 자동으로 네이티브 직접 호출"
-                  className="w-full px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-xs"
+                  className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
                 />
               </div>
             )}
@@ -580,7 +580,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               <button
                 type="button"
                 onClick={handleSaveKeys}
-                className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold active:scale-[0.99] transition"
+                className="w-full py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900 text-xs font-bold active:scale-[0.99] transition"
               >
                 API 키 저장 및 계정 동기화
               </button>
@@ -589,9 +589,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
         </section>
 
         {/* 3. Theme & Font Size Settings */}
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 space-y-4">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-4 space-y-4">
           <div className="space-y-2.5">
-            <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">화면 테마</h3>
+            <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">화면 테마</h3>
             <div className="grid grid-cols-3 gap-1.5">
               {(
                 [
@@ -606,8 +606,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   onClick={() => onUpdateSettings({ theme: mode })}
                   className={`py-2.5 rounded-xl text-xs font-bold flex flex-col items-center gap-1 border transition whitespace-nowrap ${
                     settings.theme === mode
-                      ? 'bg-brand-50 dark:bg-emerald-950/50 border-brand-500 text-brand-700 dark:text-emerald-300'
-                      : 'bg-stone-50 dark:bg-zinc-950 border-stone-200 dark:border-zinc-800 text-stone-600 dark:text-zinc-400'
+                      ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                      : 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -617,10 +617,10 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             </div>
           </div>
 
-          <div className="space-y-2.5 pt-3 border-t border-stone-100 dark:border-zinc-800">
+          <div className="space-y-2.5 pt-3 border-t border-zinc-100 dark:border-zinc-800">
             <div className="flex items-center gap-1.5">
-              <Type className="w-4 h-4 text-brand-600 dark:text-emerald-400" />
-              <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">글자 크기</h3>
+              <Type className="w-4 h-4 text-zinc-900 dark:text-zinc-100" />
+              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">글자 크기</h3>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
               {(
@@ -638,8 +638,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     onClick={() => onUpdateSettings({ fontSize: sizeKey })}
                     className={`py-2.5 rounded-xl font-bold flex flex-col items-center justify-center gap-0.5 border transition whitespace-nowrap ${
                       active
-                        ? 'bg-brand-50 dark:bg-emerald-950/50 border-brand-500 text-brand-700 dark:text-emerald-300'
-                        : 'bg-stone-50 dark:bg-zinc-950 border-stone-200 dark:border-zinc-800 text-stone-600 dark:text-zinc-400'
+                        ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                        : 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400'
                     }`}
                   >
                     <span className={`${previewClass} leading-none`}>가</span>
@@ -652,12 +652,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
         </section>
 
         {/* 4. JSON Full Backup & Restore */}
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 space-y-3">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-4 space-y-3">
           <div>
-            <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
+            <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
               전체 독서 기록 JSON 백업 / 복원
             </h3>
-            <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5">
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
               등록된 책 {books.length}권과 영구 저장된 AI 토론 {aiLogs.length}건을 JSON 파일로
               안전하게 백업하고 복원합니다.
             </p>
@@ -675,7 +675,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="py-2.5 rounded-xl bg-stone-100 dark:bg-zinc-800 text-stone-800 dark:text-zinc-100 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
+              className="py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
             >
               <Upload className="w-4 h-4" />
               JSON 백업 복원
@@ -700,7 +700,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   type="button"
                   disabled={restoring}
                   onClick={() => confirmRestore('merge')}
-                  className="py-2 rounded-lg bg-brand-600 text-white text-xs font-bold"
+                  className="py-2 rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-xs font-bold"
                 >
                   기존 기록에 병합
                 </button>
@@ -716,7 +716,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               <button
                 type="button"
                 onClick={() => setPendingRestore(null)}
-                className="w-full text-[11px] text-stone-500 pt-0.5"
+                className="w-full text-[11px] text-zinc-500 pt-0.5"
               >
                 취소
               </button>
@@ -725,10 +725,10 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
         </section>
 
         {/* 5. App Refresh (Cache-busting reload for instant updates) */}
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 flex items-center justify-between gap-3">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">앱 새로고침</h3>
-            <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5">
+            <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">앱 새로고침</h3>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
               최신 화면과 기능을 즉시 다시 불러옵니다.
             </p>
           </div>
@@ -740,7 +740,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               url.searchParams.set('r', String(Date.now()));
               window.location.replace(url.toString());
             }}
-            className="shrink-0 px-3.5 py-2.5 rounded-xl bg-brand-50 dark:bg-emerald-950/60 text-brand-700 dark:text-emerald-300 border border-brand-200/80 dark:border-emerald-900 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition"
+            className="shrink-0 px-3.5 py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             새로고침

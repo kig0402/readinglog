@@ -21,6 +21,7 @@ export function exportReadingBackup(
     aiLogs,
     settings: {
       theme: settings.theme,
+      fontSize: settings.fontSize,
       defaultPersona: settings.defaultPersona,
       defaultSpoilerFree: settings.defaultSpoilerFree,
       customGenres: settings.customGenres,

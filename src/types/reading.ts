@@ -1,6 +1,7 @@
 export type BookType = 'literature' | 'nonfiction';
 export type BookStatus = 'reading' | 'completed' | 'dropped';
 export type ThemeMode = 'system' | 'light' | 'dark';
+export type FontSizeMode = 'normal' | 'large' | 'xlarge';
 export type AiPersona = 'warm_partner' | 'sharp_questioner';
 export type MainTab = 'reading' | 'calendar' | 'archive';
 
@@ -96,6 +97,7 @@ export interface ReadingAiLog {
 
 export interface ReadingSettings {
   theme: ThemeMode;
+  fontSize: FontSizeMode;
   yes24ApiKey: string;
   geminiApiKey: string;
   bookSearchProxyUrl: string;
@@ -156,6 +158,7 @@ export const DEFAULT_GENRES = [
 
 export const DEFAULT_SETTINGS: ReadingSettings = {
   theme: 'system',
+  fontSize: 'normal',
   yes24ApiKey: '',
   geminiApiKey: '',
   bookSearchProxyUrl: '',

@@ -340,25 +340,29 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
             e.preventDefault();
             handleSend();
           }}
-          className="p-2.5 border-t border-stone-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-end gap-2"
+          className="p-2.5 border-t border-stone-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center gap-2"
         >
           <textarea
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => {
+              setInput(e.target.value);
+              e.target.style.height = 'auto';
+              e.target.style.height = `${Math.min(e.target.scrollHeight, 112)}px`;
+            }}
             rows={1}
-            placeholder="작품에 대한 생각이나 질문을 입력하세요..."
+            placeholder="생각이나 질문을 입력하세요"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 handleSend();
               }
             }}
-            className="flex-1 px-3.5 py-2.5 rounded-2xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm resize-none max-h-28 focus:outline-none focus:ring-2 focus:ring-violet-500"
+            className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-sm leading-snug resize-none min-h-[44px] max-h-28 overflow-y-auto focus:outline-none focus:ring-2 focus:ring-violet-500"
           />
           <button
             type="submit"
             disabled={sending || !input.trim()}
-            className="p-3 rounded-2xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white shrink-0 active:scale-95 transition"
+            className="w-11 h-11 rounded-2xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white shrink-0 flex items-center justify-center active:scale-95 transition"
             aria-label="전송"
           >
             <Send className="w-4 h-4" />

@@ -20,7 +20,7 @@ import { SettingsSheet } from './components/settings/SettingsSheet';
 
 export default function App() {
   const store = useReadingStore();
-  useTheme(store.settings.theme);
+  useTheme(store.settings.theme, store.settings.fontSize || 'normal');
 
   const [activeTab, setActiveTab] = useState<MainTab>('reading');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);

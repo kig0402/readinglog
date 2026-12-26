@@ -14,9 +14,11 @@ import {
   Moon,
   RefreshCw,
   Sun,
+  Type,
   Upload,
 } from 'lucide-react';
 import {
+  FontSizeMode,
   ReadingAiLog,
   ReadingBackupPayload,
   ReadingBook,
@@ -351,14 +353,14 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
         {/* 2. API Keys (Synced to Firebase account) */}
         <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-brand-600 dark:text-emerald-400" />
-              <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
-                API 키 설정 (계정 동기화)
+            <div className="flex items-center gap-2 min-w-0">
+              <KeyRound className="w-4 h-4 text-brand-600 dark:text-emerald-400 shrink-0" />
+              <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100 truncate">
+                API 키 설정
               </h3>
             </div>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-brand-50 dark:bg-emerald-950/60 text-brand-700 dark:text-emerald-300">
-              {isNative ? 'Android 네이티브 호출' : '웹 모드'}
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-brand-50 dark:bg-emerald-950/60 text-brand-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
+              {isNative ? '네이티브 호출' : '웹 모드'}
             </span>
           </div>
 
@@ -480,31 +482,66 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
           </div>
         </section>
 
-        {/* 3. Theme Settings */}
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 space-y-2.5">
-          <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">화면 테마</h3>
-          <div className="grid grid-cols-3 gap-1.5">
-            {(
-              [
-                ['system', '시스템 연동', Monitor],
-                ['light', '라이트', Sun],
-                ['dark', '다크', Moon],
-              ] as Array<[ThemeMode, string, typeof Sun]>
-            ).map(([mode, label, Icon]) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => onUpdateSettings({ theme: mode })}
-                className={`py-2.5 rounded-xl text-xs font-bold flex flex-col items-center gap-1 border transition ${
-                  settings.theme === mode
-                    ? 'bg-brand-50 dark:bg-emerald-950/50 border-brand-500 text-brand-700 dark:text-emerald-300'
-                    : 'bg-stone-50 dark:bg-zinc-950 border-stone-200 dark:border-zinc-800 text-stone-600 dark:text-zinc-400'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                {label}
-              </button>
-            ))}
+        {/* 3. Theme & Font Size Settings */}
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 space-y-4">
+          <div className="space-y-2.5">
+            <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">화면 테마</h3>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  ['system', '시스템 연동', Monitor],
+                  ['light', '라이트', Sun],
+                  ['dark', '다크', Moon],
+                ] as Array<[ThemeMode, string, typeof Sun]>
+              ).map(([mode, label, Icon]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => onUpdateSettings({ theme: mode })}
+                  className={`py-2.5 rounded-xl text-xs font-bold flex flex-col items-center gap-1 border transition whitespace-nowrap ${
+                    settings.theme === mode
+                      ? 'bg-brand-50 dark:bg-emerald-950/50 border-brand-500 text-brand-700 dark:text-emerald-300'
+                      : 'bg-stone-50 dark:bg-zinc-950 border-stone-200 dark:border-zinc-800 text-stone-600 dark:text-zinc-400'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2.5 pt-3 border-t border-stone-100 dark:border-zinc-800">
+            <div className="flex items-center gap-1.5">
+              <Type className="w-4 h-4 text-brand-600 dark:text-emerald-400" />
+              <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">글자 크기</h3>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  ['normal', '보통', 'text-xs'],
+                  ['large', '크게', 'text-sm'],
+                  ['xlarge', '더크게', 'text-base'],
+                ] as Array<[FontSizeMode, string, string]>
+              ).map(([sizeKey, label, previewClass]) => {
+                const active = (settings.fontSize || 'normal') === sizeKey;
+                return (
+                  <button
+                    key={sizeKey}
+                    type="button"
+                    onClick={() => onUpdateSettings({ fontSize: sizeKey })}
+                    className={`py-2.5 rounded-xl font-bold flex flex-col items-center justify-center gap-0.5 border transition whitespace-nowrap ${
+                      active
+                        ? 'bg-brand-50 dark:bg-emerald-950/50 border-brand-500 text-brand-700 dark:text-emerald-300'
+                        : 'bg-stone-50 dark:bg-zinc-950 border-stone-200 dark:border-zinc-800 text-stone-600 dark:text-zinc-400'
+                    }`}
+                  >
+                    <span className={`${previewClass} leading-none`}>가</span>
+                    <span className="text-xs mt-0.5">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </section>
 

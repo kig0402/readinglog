@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
-import { ThemeMode } from '../types/reading';
+import { FontSizeMode, ThemeMode } from '../types/reading';
 
-export function useTheme(mode: ThemeMode) {
+const FONT_SIZE_PX: Record<FontSizeMode, string> = {
+  normal: '16px',
+  large: '17.5px',
+  xlarge: '19.5px',
+};
+
+export function useTheme(mode: ThemeMode, fontSize: FontSizeMode = 'normal') {
   const [systemDark, setSystemDark] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -38,6 +44,10 @@ export function useTheme(mode: ThemeMode) {
       // Ignore outside native WebView
     }
   }, [isDark]);
+
+  useEffect(() => {
+    document.documentElement.style.fontSize = FONT_SIZE_PX[fontSize] || '16px';
+  }, [fontSize]);
 
   return { isDark };
 }

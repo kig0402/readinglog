@@ -273,14 +273,6 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             </span>
           </div>
 
-          <p className="text-[11px] text-stone-500 dark:text-zinc-400 leading-relaxed">
-            기존 <b>하루todo</b>와 동일한 계정으로 로그인하세요. 독서 데이터는{' '}
-            <code className="text-[10px] px-1 py-0.5 rounded bg-stone-100 dark:bg-zinc-800">
-              reading_books · reading_ai_logs · reading_meta
-            </code>
-            에 완전히 분리되어 저장됩니다.
-          </p>
-
           {user ? (
             <div className="space-y-2.5">
               <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-2">

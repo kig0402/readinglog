@@ -94,7 +94,7 @@ export const LiteratureEditor: React.FC<LiteratureEditorProps> = ({
     return (
       <div className="space-y-4">
         {/* 1. 등장인물 노트 */}
-        <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 space-y-3">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3 py-3.5 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Users className="w-4 h-4 text-brand-600 dark:text-emerald-400" />
@@ -226,7 +226,7 @@ export const LiteratureEditor: React.FC<LiteratureEditorProps> = ({
         </section>
 
         {/* 2. 주요 사건 로그 */}
-        <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 space-y-3">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3 py-3.5 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <ListChecks className="w-4 h-4 text-sky-600 dark:text-sky-400" />
@@ -359,7 +359,7 @@ export const LiteratureEditor: React.FC<LiteratureEditorProps> = ({
   return (
     <div className="space-y-4">
       {/* 3. 전체 줄거리 정리 */}
-      <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 space-y-2.5">
+      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3 py-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <BookText className="w-4 h-4 text-brand-600 dark:text-emerald-400" />
@@ -401,7 +401,7 @@ export const LiteratureEditor: React.FC<LiteratureEditorProps> = ({
       </section>
 
       {/* 4. 나의 감상 */}
-      <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 space-y-2.5">
+      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3 py-3.5 space-y-2.5">
         <div className="flex items-center gap-2">
           <Heart className="w-4 h-4 text-rose-500" />
           <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">4. 나의 감상</h3>

@@ -196,9 +196,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         </div>
       </header>
 
-      <div className="max-w-lg mx-auto px-4 pt-4 space-y-4">
+      <div className="max-w-lg mx-auto px-2 pt-3 space-y-3">
         {/* Book Hero Card */}
-        <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 shadow-sm space-y-3.5">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3 py-3.5 shadow-sm space-y-3">
           <div className="flex items-start gap-3.5">
             <BookCover coverUrl={book.coverUrl} title={book.title} type={book.type} size="md" />
             <div className="flex-1 min-w-0">

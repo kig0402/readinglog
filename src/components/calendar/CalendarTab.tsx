@@ -407,7 +407,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({ books, onSelectBook })
   };
 
   return (
-    <div className="px-4 pt-3 pb-nav-safe space-y-4">
+    <div className="px-2.5 pt-3 pb-nav-safe space-y-3.5">
       {/* Top 3 Mini Stat Cards (Clean non-wrapping layout) */}
       <div className="grid grid-cols-3 gap-2">
         <div className="rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200/70 dark:border-emerald-900/50 p-3 flex flex-col justify-between min-w-0">

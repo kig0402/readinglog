@@ -92,7 +92,7 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({
   }, [books, segment, genreFilter, authorFilter, searchQuery, sortBy, logsByBookId]);
 
   return (
-    <div className="px-4 pt-3 pb-nav-safe space-y-3.5">
+    <div className="px-2.5 pt-3 pb-nav-safe space-y-3.5">
       {/* Segment Tabs: 전체 | 완독 | 중도포기(별도보기) */}
       <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-stone-200/75 dark:bg-zinc-800/90">
         {(

@@ -154,7 +154,7 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
     return (
       <div className="space-y-4">
         {/* 1. 큰 챕터(목차) 설정 도구 */}
-        <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 space-y-3">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3 py-3.5 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <BookMarked className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
@@ -381,7 +381,7 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
   // subTab === 'review' -> 3. 최종 전체 요약 & 감상 + 4. 인상 깊은 문장(밑줄)
   return (
     <div className="space-y-4">
-      <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-4 space-y-2.5">
+      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3 py-3.5 space-y-2.5">
         <div className="flex items-center gap-2">
           <FileText className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
           <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">

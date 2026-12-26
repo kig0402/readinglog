@@ -22,7 +22,7 @@ export const ReadingTab: React.FC<ReadingTabProps> = ({
     .sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
 
   return (
-    <div className="px-4 pt-3 pb-nav-safe space-y-4">
+    <div className="px-2.5 pt-3 pb-nav-safe space-y-3.5">
       {/* Header Summary Strip */}
       <div className="flex items-center justify-between">
         <div>

@@ -174,13 +174,10 @@ export default function App() {
                 <div className="w-9 h-9 rounded-2xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 flex items-center justify-center shadow-sm shrink-0">
                   <BookOpen className="w-[18px] h-[18px]" />
                 </div>
-                <div className="flex flex-col min-w-0">
+                <div className="flex items-center min-w-0">
                   <h1 className="font-ridibatang text-[23px] font-normal tracking-tight leading-tight text-zinc-900 dark:text-white whitespace-nowrap">
                     독서로그
                   </h1>
-                  <span className="text-[9px] tracking-[0.18em] uppercase text-zinc-400 dark:text-zinc-500 font-semibold leading-none whitespace-nowrap">
-                    ReadingLog
-                  </span>
                 </div>
               </div>
 

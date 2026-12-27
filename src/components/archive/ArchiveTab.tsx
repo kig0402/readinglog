@@ -1,69 +1,112 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowUpDown, Search, X } from 'lucide-react';
-import { ReadingAiLog, ReadingBook } from '../../types/reading';
-import {
-  getBookActivityEndDate,
-  matchesFullTextSearch,
-} from '../../utils/readingUtils';
+import { ArrowUpDown } from 'lucide-react';
+import { ReadingBook } from '../../types/reading';
+import { getBookActivityEndDate } from '../../utils/readingUtils';
 import { BookCover } from '../common/BookCover';
 import { StarRatingRow } from '../common/StarRating';
 
 interface ArchiveTabProps {
   books: ReadingBook[];
-  aiLogs: ReadingAiLog[];
   onSelectBook: (bookId: string) => void;
-  onResumeBook: (bookId: string) => void;
 }
 
-type ArchiveSegment = 'all' | 'completed' | 'dropped';
+type ArchiveSegment = 'all' | 'reading' | 'completed' | 'dropped';
 type SortKey = 'latest' | 'rating';
+type StatTone = 'neutral' | 'sky' | 'emerald' | 'amber';
 
-export const ArchiveTab: React.FC<ArchiveTabProps> = ({
-  books,
-  aiLogs,
-  onSelectBook,
-}) => {
+const CURRENT_YEAR = String(new Date().getFullYear());
+
+// Year a book belongs to in the archive:
+// completed -> endDate (fallback startDate), dropped -> droppedDate (fallback startDate), reading -> startDate
+function getBookArchiveYear(book: ReadingBook): string | null {
+  const raw =
+    book.status === 'completed'
+      ? book.endDate || book.startDate
+      : book.status === 'dropped'
+        ? book.droppedDate || book.startDate
+        : book.startDate;
+  if (!raw) return null;
+  const match = raw.match(/^\d{4}/);
+  return match ? match[0] : null;
+}
+
+const STAT_SEGMENTS: Array<{ key: ArchiveSegment; label: string; tone: StatTone }> = [
+  { key: 'all', label: '전체', tone: 'neutral' },
+  { key: 'reading', label: '읽는중', tone: 'sky' },
+  { key: 'completed', label: '완독', tone: 'emerald' },
+  { key: 'dropped', label: '중도포기', tone: 'amber' },
+];
+
+const STAT_TONE_CLASSES: Record<StatTone, { idle: string; active: string }> = {
+  neutral: {
+    idle: 'bg-zinc-100/90 dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300',
+    active: 'bg-stone-900 border-stone-900 text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-900',
+  },
+  sky: {
+    idle: 'bg-sky-50/90 dark:bg-sky-950/35 border-sky-200/70 dark:border-sky-900/50 text-sky-800 dark:text-sky-300',
+    active: 'bg-sky-600 border-sky-600 text-white',
+  },
+  emerald: {
+    idle: 'bg-emerald-50/90 dark:bg-emerald-950/35 border-emerald-200/70 dark:border-emerald-900/50 text-emerald-800 dark:text-emerald-300',
+    active: 'bg-emerald-600 border-emerald-600 text-white',
+  },
+  amber: {
+    idle: 'bg-amber-50/90 dark:bg-amber-950/35 border-amber-200/70 dark:border-amber-900/50 text-amber-800 dark:text-amber-300',
+    active: 'bg-amber-600 border-amber-600 text-white',
+  },
+};
+
+export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) => {
+  const [selectedYear, setSelectedYear] = useState<string>(CURRENT_YEAR);
   const [segment, setSegment] = useState<ArchiveSegment>('all');
-  const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>('latest');
   const [genreFilter, setGenreFilter] = useState('all');
   const [authorFilter, setAuthorFilter] = useState('all');
 
-  const logsByBookId = useMemo(() => {
-    const map = new Map<string, ReadingAiLog[]>();
-    for (const log of aiLogs) {
-      const arr = map.get(log.bookId) || [];
-      arr.push(log);
-      map.set(log.bookId, arr);
+  // Available years (always includes the current year) + '전체 기간'
+  const availableYears = useMemo(() => {
+    const set = new Set<string>();
+    set.add(CURRENT_YEAR);
+    for (const b of books) {
+      const y = getBookArchiveYear(b);
+      if (y) set.add(y);
     }
-    return map;
-  }, [aiLogs]);
-
-  const counts = useMemo(() => {
-    const completed = books.filter((b) => b.status === 'completed').length;
-    const dropped = books.filter((b) => b.status === 'dropped').length;
-    return { all: books.length, completed, dropped };
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [books]);
 
+  const yearBooks = useMemo(() => {
+    if (selectedYear === 'all') return books;
+    return books.filter((b) => getBookArchiveYear(b) === selectedYear);
+  }, [books, selectedYear]);
+
+  const counts = useMemo(() => {
+    let reading = 0;
+    let completed = 0;
+    let dropped = 0;
+    for (const b of yearBooks) {
+      if (b.status === 'reading') reading += 1;
+      else if (b.status === 'completed') completed += 1;
+      else if (b.status === 'dropped') dropped += 1;
+    }
+    return { all: yearBooks.length, reading, completed, dropped };
+  }, [yearBooks]);
+
   const availableGenres = useMemo(
-    () => Array.from(new Set(books.map((b) => b.genre).filter(Boolean))).sort(),
-    [books]
+    () => Array.from(new Set(yearBooks.map((b) => b.genre).filter(Boolean))).sort(),
+    [yearBooks]
   );
   const availableAuthors = useMemo(
-    () => Array.from(new Set(books.map((b) => b.author).filter(Boolean))).sort(),
-    [books]
+    () => Array.from(new Set(yearBooks.map((b) => b.author).filter(Boolean))).sort(),
+    [yearBooks]
   );
 
   const filteredBooks = useMemo(() => {
-    const list = books.filter((b) => {
+    const list = yearBooks.filter((b) => {
+      if (segment === 'reading' && b.status !== 'reading') return false;
       if (segment === 'completed' && b.status !== 'completed') return false;
       if (segment === 'dropped' && b.status !== 'dropped') return false;
       if (genreFilter !== 'all' && b.genre !== genreFilter) return false;
       if (authorFilter !== 'all' && b.author !== authorFilter) return false;
-      if (searchQuery.trim()) {
-        const bLogs = logsByBookId.get(b.id) || [];
-        if (!matchesFullTextSearch(b, bLogs, searchQuery)) return false;
-      }
       return true;
     });
 
@@ -78,55 +121,74 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({
       if (db !== da) return db.localeCompare(da);
       return (b.updatedAt || 0) - (a.updatedAt || 0);
     });
-  }, [books, segment, genreFilter, authorFilter, searchQuery, sortBy, logsByBookId]);
+  }, [yearBooks, segment, genreFilter, authorFilter, sortBy]);
+
+  const handleSelectYear = (year: string) => {
+    setSelectedYear(year);
+    setGenreFilter('all');
+    setAuthorFilter('all');
+  };
+
+  const yearLabel = selectedYear === 'all' ? '전체 기간' : `${selectedYear}년`;
+
+  const emptyMessage =
+    segment === 'reading'
+      ? `${yearLabel}에 읽는 중인 책이 없어요`
+      : segment === 'completed'
+        ? `${yearLabel}에 완독한 책이 없어요`
+        : segment === 'dropped'
+          ? `${yearLabel}에 중도포기한 책이 없어요`
+          : `${yearLabel}에 기록된 책이 없어요`;
 
   return (
     <div className="px-2.5 pt-3 pb-nav-safe space-y-3.5">
-      {/* Segment Tabs: 전체 | 완독 | 중도포기 */}
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-zinc-200/75 dark:bg-zinc-800/90">
-        {(
-          [
-            ['all', `전체 ${counts.all}`],
-            ['completed', `완독 ${counts.completed}`],
-            ['dropped', `중도포기 ${counts.dropped}`],
-          ] as const
-        ).map(([seg, label]) => (
-          <button
-            key={seg}
-            type="button"
-            onClick={() => setSegment(seg)}
-            className={`py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
-              segment === seg
-                ? seg === 'dropped'
-                  ? 'bg-amber-600 text-white shadow-sm'
-                  : 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-sm'
-                : 'text-zinc-600 dark:text-zinc-400'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+      {/* Year Filter Bar: 전체 기간 | 2026년 | 2025년 ... */}
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        {(['all', ...availableYears] as const).map((year) => {
+          const isActive = selectedYear === year;
+          return (
+            <button
+              key={year}
+              type="button"
+              onClick={() => handleSelectYear(year)}
+              aria-pressed={isActive}
+              className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition whitespace-nowrap active:scale-95 ${
+                isActive
+                  ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-sm'
+                  : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800'
+              }`}
+            >
+              {year === 'all' ? '전체 기간' : `${year}년`}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Unified Full-Text Search Bar */}
-      <div className="relative">
-        <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="책 검색하기 (제목·작가·메모·AI 기록)"
-          className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-200"
-        />
-        {searchQuery && (
-          <button
-            type="button"
-            onClick={() => setSearchQuery('')}
-            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-zinc-400"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
+      {/* 4 Tappable Stat / Filter Boxes for the selected year */}
+      <div className="grid grid-cols-4 gap-1.5">
+        {STAT_SEGMENTS.map(({ key, label, tone }) => {
+          const isActive = segment === key;
+          const toneCls = STAT_TONE_CLASSES[tone];
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setSegment(key)}
+              aria-pressed={isActive}
+              className={`rounded-2xl border px-1 py-2.5 flex flex-col items-center justify-center gap-1 min-w-0 transition active:scale-95 ${
+                isActive ? `${toneCls.active} shadow-sm` : toneCls.idle
+              }`}
+            >
+              <span className="text-[11px] font-semibold leading-none whitespace-nowrap opacity-85">
+                {label}
+              </span>
+              <span className="flex items-baseline gap-0.5 whitespace-nowrap leading-none">
+                <span className="text-xl font-extrabold tabular-nums">{counts[key]}</span>
+                <span className="text-[10px] font-semibold opacity-80">권</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Sort & Genre/Author Filter Strip */}
@@ -170,13 +232,7 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({
       {/* 3-Column BookJuk-style Bookshelf Grid: Cover + Title + Star Rating only */}
       {filteredBooks.length === 0 ? (
         <div className="mt-6 p-8 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-center">
-          <p className="text-sm font-bold text-zinc-700 dark:text-zinc-200">
-            {searchQuery.trim()
-              ? `"${searchQuery}" 검색 결과가 없어요`
-              : segment === 'dropped'
-                ? '중도포기한 책이 없습니다'
-                : '보관함에 표시할 책이 없습니다'}
-          </p>
+          <p className="text-sm font-bold text-zinc-700 dark:text-zinc-200">{emptyMessage}</p>
         </div>
       ) : (
         <div className="grid grid-cols-3 gap-x-2.5 gap-y-5 pt-1">

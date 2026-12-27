@@ -76,3 +76,18 @@ select {
 .animate-fade-in {
   animation: fadeIn 0.18s ease-out forwards;
 }
+
+@keyframes searchIn {
+  from {
+    transform: translateY(10px) scale(0.985);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-search-in {
+  animation: searchIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}

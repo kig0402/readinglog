@@ -6,9 +6,10 @@ import {
   Cloud,
   CloudOff,
   Loader2,
+  Search,
   Settings,
 } from 'lucide-react';
-import { MainTab } from './types/reading';
+import { MainTab, ReadingBook } from './types/reading';
 import { useReadingStore } from './hooks/useReadingStore';
 import { useTheme } from './hooks/useTheme';
 import { ReadingTab } from './components/reading/ReadingTab';
@@ -18,6 +19,7 @@ import { AddBookSheet } from './components/reading/AddBookSheet';
 import { BookWorkspace } from './components/workspace/BookWorkspace';
 import { BookReadOnlyView } from './components/workspace/BookReadOnlyView';
 import { SettingsSheet } from './components/settings/SettingsSheet';
+import { SearchSheet } from './components/common/SearchSheet';
 
 export default function App() {
   const store = useReadingStore();
@@ -28,6 +30,7 @@ export default function App() {
   const [bookViewMode, setBookViewMode] = useState<'edit' | 'readonly'>('edit');
   const [addBookOpen, setAddBookOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [toast, setToast] = useState<string>('');
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [calendarTodaySignal, setCalendarTodaySignal] = useState(0);
@@ -125,6 +128,14 @@ export default function App() {
     );
   };
 
+  const handleSearchSelectBook = useCallback(
+    (book: ReadingBook) => {
+      setSearchOpen(false);
+      openBook(book.id, book.status === 'reading' ? 'edit' : 'readonly');
+    },
+    [openBook]
+  );
+
   return (
     <div className="min-h-full bg-white dark:bg-[#0B0D10] text-zinc-900 dark:text-zinc-100">
       {selectedBook ? (
@@ -195,6 +206,15 @@ export default function App() {
 
                 <button
                   type="button"
+                  onClick={() => setSearchOpen(true)}
+                  aria-label="책 검색"
+                  className="p-2 rounded-full text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-95 transition shrink-0"
+                >
+                  <Search className="w-5 h-5" />
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setSettingsOpen(true)}
                   aria-label="설정"
                   className="p-2 rounded-full text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-95 transition shrink-0"
@@ -225,9 +245,7 @@ export default function App() {
             {activeTab === 'archive' && (
               <ArchiveTab
                 books={store.books}
-                aiLogs={store.aiLogs}
                 onSelectBook={(id) => openBook(id, 'readonly')}
-                onResumeBook={handleResumeWithToast}
               />
             )}
           </main>
@@ -291,6 +309,15 @@ export default function App() {
         }}
         onOpenSettings={() => setSettingsOpen(true)}
         onToast={showToast}
+      />
+
+      {/* Global Full-Text Search Sheet */}
+      <SearchSheet
+        open={searchOpen}
+        books={store.books}
+        aiLogs={store.aiLogs}
+        onClose={() => setSearchOpen(false)}
+        onSelectBook={handleSearchSelectBook}
       />
 
       {/* Settings BottomSheet */}

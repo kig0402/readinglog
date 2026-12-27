@@ -144,34 +144,6 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
   const [titleQuery, setTitleQuery] = useState<string>('');
   const [showFilters, setShowFilters] = useState(false);
 
-  // Top 3 Mini Statistics (Strictly separated)
-  const stats = useMemo(() => {
-    const curY = String(now.getFullYear());
-    const curYM = `${curY}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-
-    let completedThisMonth = 0;
-    let completedThisYear = 0;
-    let droppedThisMonth = 0;
-    let droppedThisYear = 0;
-
-    for (const b of books) {
-      if (b.status === 'completed' && b.endDate) {
-        if (b.endDate.startsWith(curY)) completedThisYear += 1;
-        if (b.endDate.startsWith(curYM)) completedThisMonth += 1;
-      } else if (b.status === 'dropped' && b.droppedDate) {
-        if (b.droppedDate.startsWith(curY)) droppedThisYear += 1;
-        if (b.droppedDate.startsWith(curYM)) droppedThisMonth += 1;
-      }
-    }
-
-    return {
-      completedThisMonth,
-      completedThisYear,
-      droppedThisMonth,
-      droppedThisYear,
-    };
-  }, [books]);
-
   // Distinct genres & authors for filter dropdowns
   const availableGenres = useMemo(
     () => Array.from(new Set(books.map((b) => b.genre).filter(Boolean))).sort(),
@@ -521,53 +493,6 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
 
   return (
     <div className="px-2.5 pt-3 pb-nav-safe space-y-3.5">
-      {/* Top 3 Mini Stat Cards (Clean non-wrapping layout) */}
-      <div className="grid grid-cols-3 gap-2">
-        <div className="rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200/70 dark:border-emerald-900/50 p-3 flex flex-col justify-between min-w-0">
-          <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 leading-tight whitespace-nowrap">
-            이번 달 완독
-          </span>
-          <div className="mt-2 flex items-baseline gap-0.5 whitespace-nowrap">
-            <span className="text-2xl font-extrabold tabular-nums text-emerald-900 dark:text-emerald-200">
-              {stats.completedThisMonth}
-            </span>
-            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">권</span>
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-200/70 dark:border-amber-900/50 p-3 flex flex-col justify-between min-w-0">
-          <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 leading-tight whitespace-nowrap">
-            중도포기
-          </span>
-          <div className="mt-1.5 space-y-0.5">
-            <div className="flex items-baseline justify-between gap-1 whitespace-nowrap">
-              <span className="text-[11px] text-amber-700/90 dark:text-amber-400/90">이번 달</span>
-              <span className="text-sm font-extrabold tabular-nums text-amber-900 dark:text-amber-200">
-                {stats.droppedThisMonth}권
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between gap-1 whitespace-nowrap">
-              <span className="text-[11px] text-amber-700/80 dark:text-amber-400/80">올해 누적</span>
-              <span className="text-sm font-extrabold tabular-nums text-amber-900 dark:text-amber-200">
-                {stats.droppedThisYear}권
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-3 flex flex-col justify-between min-w-0">
-          <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 leading-tight whitespace-nowrap">
-            올해 완독
-          </span>
-          <div className="mt-2 flex items-baseline gap-0.5 whitespace-nowrap">
-            <span className="text-2xl font-extrabold tabular-nums text-zinc-900 dark:text-zinc-100">
-              {stats.completedThisYear}
-            </span>
-            <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">권</span>
-          </div>
-        </div>
-      </div>
-
       {/* View Toggle + Filter Toggle Bar */}
       <div className="flex items-center justify-between gap-2">
         <div className="inline-flex p-1 rounded-2xl bg-zinc-200/70 dark:bg-zinc-800/90">

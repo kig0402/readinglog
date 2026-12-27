@@ -25,7 +25,7 @@ interface CalendarTabProps {
   jumpToTodaySignal?: number;
 }
 
-type StatusFilter = 'all' | 'completed' | 'dropped';
+type StatusFilter = 'all' | 'completed' | 'reading' | 'dropped';
 type ViewMode = 'calendar' | 'list';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -187,6 +187,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
     const q = titleQuery.trim().toLowerCase();
     return books.filter((b) => {
       if (statusFilter === 'completed' && b.status !== 'completed') return false;
+      if (statusFilter === 'reading' && b.status !== 'reading') return false;
       if (statusFilter === 'dropped' && b.status !== 'dropped') return false;
       if (genreFilter !== 'all' && b.genre !== genreFilter) return false;
       if (authorFilter !== 'all' && b.author !== authorFilter) return false;
@@ -621,6 +622,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
           [
             ['all', '전체 상태'],
             ['completed', '완독'],
+            ['reading', '읽는중'],
             ['dropped', '중도포기'],
           ] as const
         ).map(([val, label]) => (
@@ -632,9 +634,11 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
               statusFilter === val
                 ? val === 'completed'
                   ? 'bg-emerald-600 text-white'
-                  : val === 'dropped'
-                    ? 'bg-amber-600 text-white'
-                    : 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                  : val === 'reading'
+                    ? 'bg-sky-600 text-white'
+                    : val === 'dropped'
+                      ? 'bg-amber-600 text-white'
+                      : 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                 : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800'
             }`}
           >

@@ -175,7 +175,7 @@ export default function App() {
                   <BookOpen className="w-[18px] h-[18px]" />
                 </div>
                 <div className="flex flex-col min-w-0">
-                  <h1 className="font-serif text-[23px] font-bold tracking-tight leading-tight text-zinc-900 dark:text-white whitespace-nowrap">
+                  <h1 className="font-ridibatang text-[23px] font-normal tracking-tight leading-tight text-zinc-900 dark:text-white whitespace-nowrap">
                     독서로그
                   </h1>
                   <span className="text-[9px] tracking-[0.18em] uppercase text-zinc-400 dark:text-zinc-500 font-semibold leading-none whitespace-nowrap">

@@ -21,6 +21,13 @@ export default {
           'Georgia',
           'serif',
         ],
+        ridibatang: [
+          'RIDIBatang',
+          'MaruBuri',
+          'Noto Serif KR',
+          'Georgia',
+          'serif',
+        ],
       },
       colors: {
         paper: {

@@ -2,6 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+/* App title header font: RIDIBatang (리디바탕) — OpenType CFF (OTTO), Regular 400 */
+@font-face {
+  font-family: 'RIDIBatang';
+  src: url('./assets/fonts/RIDIBatang.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);

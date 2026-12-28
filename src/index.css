@@ -57,6 +57,10 @@ select {
 .pb-nav-safe {
   padding-bottom: calc(5.5rem + var(--sab));
 }
+/* 하단 탭 바(h-16 + 1px border + pb-safe)와 정확히 같은 높이를 비워 iframe이 탭 바에 가리지 않게 한다 */
+.pb-tabbar {
+  padding-bottom: calc(4.0625rem + max(var(--sab), 0.75rem));
+}
 
 @keyframes slideUpSheet {
   from {

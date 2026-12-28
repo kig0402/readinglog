@@ -3,7 +3,7 @@ export type BookStatus = 'reading' | 'completed' | 'dropped';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type FontSizeMode = 'normal' | 'large' | 'xlarge';
 export type AiPersona = 'warm_partner' | 'sharp_questioner';
-export type MainTab = 'reading' | 'calendar' | 'archive';
+export type MainTab = 'reading' | 'calendar' | 'archive' | 'watcha';
 
 export interface CharacterNote {
   id: string;

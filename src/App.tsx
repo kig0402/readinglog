@@ -3,6 +3,7 @@ import {
   Archive,
   BookOpen,
   CalendarDays,
+  Clapperboard,
   Cloud,
   CloudOff,
   Loader2,
@@ -15,6 +16,7 @@ import { useTheme } from './hooks/useTheme';
 import { ReadingTab } from './components/reading/ReadingTab';
 import { CalendarTab } from './components/calendar/CalendarTab';
 import { ArchiveTab } from './components/archive/ArchiveTab';
+import { WatchaTab } from './components/watcha/WatchaTab';
 import { AddBookSheet } from './components/reading/AddBookSheet';
 import { BookWorkspace } from './components/workspace/BookWorkspace';
 import { BookReadOnlyView } from './components/workspace/BookReadOnlyView';
@@ -66,9 +68,8 @@ export default function App() {
         window.clearTimeout(blurTimer);
         blurTimer = null;
       }
-      if (isTextField(e.target)) {
-        setIsInputFocused(true);
-      }
+      // 포커스가 입력칸이 아닌 버튼·링크 등으로 옮겨가면(예: 검색 실행) 하단 탭 바를 바로 되돌린다.
+      setIsInputFocused(isTextField(e.target));
     };
     const onFocusOut = () => {
       blurTimer = window.setTimeout(() => {
@@ -307,6 +308,11 @@ export default function App() {
       if (tab === 'calendar') setCalendarTodaySignal((n) => n + 1);
       return;
     }
+    if (tab === 'watcha') {
+      // 왓챠피디아 탭은 뷰포트 높이 셸(h-dvh)로 전환되므로 스크롤을 맨 위로 되돌린다.
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
     closeTabSubviewsThen(() => performTabSwitch(tab));
   };
 
@@ -362,7 +368,13 @@ export default function App() {
           />
         )
       ) : (
-        <div className="max-w-lg mx-auto min-h-full flex flex-col">
+        <div
+          className={`max-w-lg mx-auto flex flex-col ${
+            activeTab === 'watcha'
+              ? 'h-screen supports-[height:100dvh]:h-[100dvh] overflow-hidden'
+              : 'min-h-full'
+          }`}
+        >
           {/* Top App Bar */}
           <header className="sticky top-0 z-30 pt-safe bg-white/95 dark:bg-[#0B0D10]/95 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80">
             <div className="px-3 py-2.5 flex items-center justify-between gap-2">
@@ -419,7 +431,7 @@ export default function App() {
           </header>
 
           {/* Main Tab Content */}
-          <main className="flex-1">
+          <main className={activeTab === 'watcha' ? 'flex-1 min-h-0 flex flex-col pb-tabbar' : 'flex-1'}>
             {activeTab === 'reading' && (
               <ReadingTab
                 books={store.books}
@@ -441,39 +453,56 @@ export default function App() {
                 onSelectBook={(id) => openBook(id, 'readonly')}
               />
             )}
+            {activeTab === 'watcha' && <WatchaTab />}
           </main>
 
-          {/* Bottom 3-Tab Navigation (hidden automatically when typing / keyboard is open) */}
+          {/* Bottom 4-Tab Navigation (hidden automatically when typing / keyboard is open) */}
           {!isInputFocused && (
-            <nav className="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#0F1216]/95 backdrop-blur-lg border-t border-zinc-200/80 dark:border-zinc-800/90 pb-safe">
-              <div className="max-w-lg mx-auto grid grid-cols-3 h-16 px-2">
+            <nav
+              aria-label="하단 탭"
+              className="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#0F1216]/95 backdrop-blur-lg border-t border-zinc-200/80 dark:border-zinc-800/90 pb-safe"
+            >
+              <div className="max-w-lg mx-auto grid grid-cols-4 h-16 px-1.5">
                 {(
                   [
                     ['reading', '독서중', BookOpen],
                     ['calendar', '캘린더', CalendarDays],
                     ['archive', '보관함', Archive],
+                    ['watcha', '왓챠피디아', Clapperboard],
                   ] as Array<[MainTab, string, typeof BookOpen]>
                 ).map(([tab, label, Icon]) => {
                   const isActive = activeTab === tab;
+                  const isWatcha = tab === 'watcha';
                   return (
                     <button
                       key={tab}
                       type="button"
                       onClick={() => handleTabSelect(tab)}
-                      className={`flex flex-col items-center justify-center gap-1 rounded-2xl transition active:scale-95 ${
+                      aria-current={isActive ? 'page' : undefined}
+                      className={`min-w-0 flex flex-col items-center justify-center gap-1 rounded-2xl transition active:scale-95 ${
                         isActive
-                          ? 'text-zinc-900 dark:text-white'
+                          ? isWatcha
+                            ? 'text-[#FF0558]'
+                            : 'text-zinc-900 dark:text-white'
                           : 'text-zinc-400 dark:text-zinc-500'
                       }`}
                     >
                       <div
-                        className={`px-4 py-1 rounded-full transition ${
-                          isActive ? 'bg-zinc-100 dark:bg-zinc-800' : ''
+                        className={`px-3.5 py-1 rounded-full transition ${
+                          isActive
+                            ? isWatcha
+                              ? 'bg-[#FF0558]/10 dark:bg-[#FF0558]/20'
+                              : 'bg-zinc-100 dark:bg-zinc-800'
+                            : ''
                         }`}
                       >
                         <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
                       </div>
-                      <span className={`text-[11px] ${isActive ? 'font-extrabold' : 'font-medium'}`}>
+                      <span
+                        className={`text-[11px] leading-none whitespace-nowrap ${
+                          isActive ? 'font-extrabold' : 'font-medium'
+                        }`}
+                      >
                         {label}
                       </span>
                     </button>

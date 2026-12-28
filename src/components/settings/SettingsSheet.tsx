@@ -36,6 +36,7 @@ import { testYes24ApiKey } from '../../services/bookSearch';
 import { testGeminiApiKey } from '../../services/gemini';
 import { exportReadingBackup, parseBackupJson } from '../../services/backup';
 import { SyncStatus } from '../../hooks/useReadingStore';
+import { useBackLayer } from '../../hooks/useBackNavigation';
 import { BottomSheet } from '../layout/BottomSheet';
 
 interface SettingsSheetProps {
@@ -86,6 +87,10 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [pendingRestore, setPendingRestore] = useState<ReadingBackupPayload | null>(null);
   const [restoring, setRestoring] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // While the backup restore confirmation is pending, back cancels it first
+  // instead of closing the whole settings sheet.
+  useBackLayer(open && pendingRestore !== null, () => setPendingRestore(null));
 
   const hasYes24Saved = Boolean(settings.yes24ApiKey?.trim());
   const hasGeminiSaved = Boolean(settings.geminiApiKey?.trim());

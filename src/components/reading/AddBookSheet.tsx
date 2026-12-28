@@ -370,7 +370,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  handleClose();
+                  resetAll();
                   onOpenSettings();
                 }}
                 className="shrink-0 px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-semibold flex items-center gap-1"

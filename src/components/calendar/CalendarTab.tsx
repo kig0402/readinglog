@@ -18,6 +18,7 @@ import {
 } from '../../utils/readingUtils';
 import { BookCover } from '../common/BookCover';
 import { StarRatingBadge } from '../common/StarRating';
+import { useBackLayer } from '../../hooks/useBackNavigation';
 
 interface CalendarTabProps {
   books: ReadingBook[];
@@ -143,6 +144,11 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
   const [authorFilter, setAuthorFilter] = useState<string>('all');
   const [titleQuery, setTitleQuery] = useState<string>('');
   const [showFilters, setShowFilters] = useState(false);
+
+  // Swipe back closes the filter panel first and then returns from list view
+  // to the calendar view before leaving the calendar tab.
+  useBackLayer(showFilters, () => setShowFilters(false));
+  useBackLayer(viewMode === 'list', () => setViewMode('calendar'));
 
   // Distinct genres & authors for filter dropdowns
   const availableGenres = useMemo(

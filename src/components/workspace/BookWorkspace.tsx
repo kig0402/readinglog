@@ -28,6 +28,7 @@ import { BottomSheet } from '../layout/BottomSheet';
 import { LiteratureEditor } from './LiteratureEditor';
 import { NonFictionEditor } from './NonFictionEditor';
 import { AiDiscussionPanel } from './AiDiscussionPanel';
+import { useBackLayer, useBackNav } from '../../hooks/useBackNavigation';
 
 interface BookWorkspaceProps {
   book: ReadingBook;
@@ -69,6 +70,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   onToast,
 }) => {
   const [section, setSection] = useState<'primary' | 'review' | 'ai'>('primary');
+  const nav = useBackNav();
 
   // Complete modal state
   const [completeOpen, setCompleteOpen] = useState(false);
@@ -91,6 +93,19 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const [metaType, setMetaType] = useState<BookType>(book.type);
   const [metaStartDate, setMetaStartDate] = useState(book.startDate);
   const [metaPages, setMetaPages] = useState(book.totalPages ? String(book.totalPages) : '');
+
+  // Swipe back closes the top-most modal first, then walks back through workspace sections.
+  useBackLayer(completeOpen, () => setCompleteOpen(false));
+  useBackLayer(dropOpen, () => setDropOpen(false));
+  useBackLayer(editMetaOpen, () => setEditMetaOpen(false));
+
+  const handleSectionChange = (next: 'primary' | 'review' | 'ai') => {
+    if (next === section) return;
+    const prev = section;
+    const token = nav.nextToken('bookSection');
+    nav.pushLayer(token, () => setSection(prev));
+    setSection(next);
+  };
 
   const allGenres = Array.from(new Set([...DEFAULT_GENRES, ...(settings.customGenres || [])]));
 
@@ -336,7 +351,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-zinc-200/75 dark:bg-zinc-800/90 sticky top-[calc(3rem+max(var(--sat),0.75rem))] z-20 backdrop-blur-sm">
           <button
             type="button"
-            onClick={() => setSection('primary')}
+            onClick={() => handleSectionChange('primary')}
             className={`py-2 rounded-xl text-xs font-bold transition ${
               section === 'primary'
                 ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-sm'
@@ -347,7 +362,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setSection('review')}
+            onClick={() => handleSectionChange('review')}
             className={`py-2 rounded-xl text-xs font-bold transition ${
               section === 'review'
                 ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-sm'
@@ -358,7 +373,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setSection('ai')}
+            onClick={() => handleSectionChange('ai')}
             className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition ${
               section === 'ai'
                 ? 'bg-violet-600 text-white shadow-sm'

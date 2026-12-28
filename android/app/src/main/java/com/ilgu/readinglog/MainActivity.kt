@@ -8,11 +8,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -23,6 +26,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -45,7 +50,15 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var rootContainer: FrameLayout
+    private lateinit var watchaOverlay: LinearLayout
+    private lateinit var watchaToolbar: LinearLayout
+    private lateinit var watchaWebView: WebView
+    private lateinit var watchaBackButton: TextView
+    private lateinit var watchaHomeButton: TextView
+    private lateinit var watchaExternalButton: TextView
+    private var watchaLoaded = false
     private val appUrl = "https://kig0402.github.io/readinglog/"
+    private val watchaHomeUrl = "https://pedia.watcha.com/ko"
     private val lightBg = Color.parseColor("#FFFFFF")
     private val darkBg = Color.parseColor("#0B0D10")
     private val httpExecutor = Executors.newCachedThreadPool()
@@ -119,7 +132,11 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.TRANSPARENT)
         }
 
+        watchaOverlay = buildWatchaOverlay(isNight)
+        configureWatchaWebView()
+
         rootContainer.addView(webView)
+        rootContainer.addView(watchaOverlay)
         setContentView(rootContainer)
 
         // Apply Galaxy S25 edge-to-edge safe insets cleanly
@@ -138,6 +155,260 @@ class MainActivity : AppCompatActivity() {
             webView.restoreState(savedInstanceState)
         } else {
             webView.loadUrl(appUrl)
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    /**
+     * 왓챠피디아 전용 최상위 오버레이: 슬림 툴바 + 최상위 WebView.
+     * iframe과 달리 first-party 컨텍스트라 SameSite=Lax 로그인 쿠키가 정상 저장·유지된다.
+     */
+    private fun buildWatchaOverlay(isNight: Boolean): LinearLayout {
+        watchaToolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        watchaBackButton = TextView(this).apply {
+            text = "← 독서로그"
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            isClickable = true
+            contentDescription = "독서로그로 돌아가기"
+            setOnClickListener { hideWatchaOverlay() }
+        }
+        val leftBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(watchaBackButton)
+        }
+
+        val titleView = TextView(this).apply {
+            text = "왓챠피디아"
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FF0558"))
+            gravity = Gravity.CENTER
+            maxLines = 1
+            setPadding(dp(4), 0, dp(4), 0)
+        }
+
+        watchaHomeButton = TextView(this).apply {
+            text = "홈"
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            isClickable = true
+            contentDescription = "왓챠피디아 홈"
+            setOnClickListener {
+                watchaLoaded = true
+                watchaWebView.loadUrl(watchaHomeUrl)
+            }
+        }
+        watchaExternalButton = TextView(this).apply {
+            text = "외부 열기"
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            isClickable = true
+            contentDescription = "외부 브라우저나 앱으로 열기"
+            setOnClickListener { openCurrentWatchaExternally() }
+        }
+        val rightBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(watchaHomeButton)
+            addView(watchaExternalButton)
+        }
+
+        watchaToolbar.addView(leftBox)
+        watchaToolbar.addView(titleView)
+        watchaToolbar.addView(rightBox)
+
+        watchaWebView = WebView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+            setBackgroundColor(if (isNight) darkBg else lightBg)
+        }
+
+        val overlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            isClickable = true
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            addView(watchaToolbar)
+            addView(watchaWebView)
+        }
+        applyToolbarTheme(overlay, isNight, if (isNight) darkBg else lightBg)
+        return overlay
+    }
+
+    private fun applyToolbarTheme(overlay: LinearLayout, isDark: Boolean, bgColor: Int) {
+        overlay.setBackgroundColor(bgColor)
+        watchaToolbar.setBackgroundColor(bgColor)
+        watchaWebView.setBackgroundColor(bgColor)
+        val fg = if (isDark) Color.parseColor("#F4F4F5") else Color.parseColor("#18181B")
+        watchaBackButton.setTextColor(fg)
+        watchaHomeButton.setTextColor(fg)
+        watchaExternalButton.setTextColor(fg)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configureWatchaWebView() {
+        val settings = watchaWebView.settings
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.databaseEnabled = true
+        settings.allowFileAccess = true
+        settings.allowContentAccess = true
+        settings.cacheMode = WebSettings.LOAD_DEFAULT
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = true
+        settings.setSupportZoom(false)
+        settings.mediaPlaybackRequiresUserGesture = false
+        settings.setSupportMultipleWindows(false)
+        settings.javaScriptCanOpenWindowsAutomatically = false
+        // WebView 기본 UA의 "; wv" / "Version/4.0" 표식을 걷어내 표준 모바일 Chrome UA에 가깝게 맞춘다.
+        // (일부 소셜 로그인이 WebView UA를 차단하기 때문. 왓챠 이메일·카카오 로그인 안정성 우선)
+        settings.userAgentString?.let { ua ->
+            settings.userAgentString = ua.replace("; wv", "").replace("Version/4.0 ", "")
+        }
+
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(watchaWebView, true)
+
+        watchaWebView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val uri = request?.url ?: return false
+                return handleWatchaUrl(uri)
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                val uri = url?.let { Uri.parse(it) } ?: return false
+                return handleWatchaUrl(uri)
+            }
+        }
+        watchaWebView.webChromeClient = WebChromeClient()
+    }
+
+    /** 왓챠·소셜 로그인(카카오/구글/네이버/애플) 도메인은 WebView 안에서 그대로 진행시킨다. */
+    private fun isWatchaInternalHost(rawHost: String): Boolean {
+        val host = rawHost.lowercase()
+        if (host.isEmpty()) return false
+        val allowedDomains = listOf(
+            "watcha.com",
+            "watchapedia.com",
+            "kakao.com",
+            "kakao.co.kr",
+            "kakaocorp.com",
+            "daum.net",
+            "daumcorp.com",
+            "google.com",
+            "google.co.kr",
+            "googleusercontent.com",
+            "gstatic.com",
+            "naver.com",
+            "naver.net",
+            "pstatic.net",
+            "apple.com",
+            "icloud.com"
+        )
+        return allowedDomains.any { host == it || host.endsWith(".$it") }
+    }
+
+    private fun handleWatchaUrl(uri: Uri): Boolean {
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        if (scheme == "http" || scheme == "https") {
+            if (isWatchaInternalHost(uri.host.orEmpty())) return false
+            return try {
+                startActivity(Intent(Intent.ACTION_VIEW, uri))
+                true
+            } catch (_: Exception) {
+                true
+            }
+        }
+        // kakaotalk://, intent:// 등 외부 앱 스킴은 외부 앱으로 넘긴다 (앱이 없으면 그대로 소비)
+        return try {
+            val intent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
+            intent.addCategory(Intent.CATEGORY_BROWSABLE)
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun normalizeWatchaUrl(rawUrl: String?): String {
+        val candidate = rawUrl?.trim().orEmpty()
+        if (candidate.isEmpty()) return watchaHomeUrl
+        return try {
+            val uri = Uri.parse(candidate)
+            val scheme = uri.scheme?.lowercase()
+            val host = uri.host?.lowercase().orEmpty()
+            val allowed = host == "pedia.watcha.com" || host == "watcha.com"
+            if ((scheme == "https" || scheme == "http") && allowed) {
+                val path = uri.path?.takeIf { it.isNotEmpty() } ?: "/ko"
+                val query = uri.query?.let { "?$it" } ?: ""
+                "https://$host$path$query"
+            } else {
+                watchaHomeUrl
+            }
+        } catch (_: Exception) {
+            watchaHomeUrl
+        }
+    }
+
+    private fun openCurrentWatchaExternally() {
+        val current = watchaWebView.url?.takeIf { it.startsWith("http") } ?: watchaHomeUrl
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(current)))
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(watchaHomeUrl)))
+            } catch (_: Exception) {
+                // 열 수 있는 외부 브라우저가 없음
+            }
+        }
+    }
+
+    /** 최초 1회만 URL을 로드하고, 이후에는 숨겨 둔 WebView를 그대로 다시 보여준다(로그인 세션·스크롤 유지). */
+    private fun showWatchaOverlay(rawUrl: String? = null) {
+        runOnUiThread {
+            if (!watchaLoaded) {
+                watchaLoaded = true
+                watchaWebView.loadUrl(normalizeWatchaUrl(rawUrl))
+            }
+            watchaOverlay.visibility = View.VISIBLE
+        }
+    }
+
+    private fun hideWatchaOverlay() {
+        runOnUiThread {
+            watchaOverlay.visibility = View.GONE
+            CookieManager.getInstance().flush()
         }
     }
 
@@ -272,7 +543,13 @@ class MainActivity : AppCompatActivity() {
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (webView.canGoBack()) {
+                if (::watchaOverlay.isInitialized && watchaOverlay.visibility == View.VISIBLE) {
+                    if (watchaWebView.canGoBack()) {
+                        watchaWebView.goBack()
+                    } else {
+                        hideWatchaOverlay()
+                    }
+                } else if (webView.canGoBack()) {
                     webView.goBack()
                 } else {
                     isEnabled = false
@@ -280,6 +557,17 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // 로그인 쿠키가 앱이 백그라운드로 내려가거나 종료돼도 디스크에 남도록 확실히 flush
+        CookieManager.getInstance().flush()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        CookieManager.getInstance().flush()
     }
 
     private fun applySystemBars(isDark: Boolean, bgColor: Int) {
@@ -317,7 +605,23 @@ class MainActivity : AppCompatActivity() {
                 }
                 rootContainer.setBackgroundColor(color)
                 applySystemBars(isDark, color)
+                if (::watchaOverlay.isInitialized) {
+                    applyToolbarTheme(watchaOverlay, isDark, color)
+                }
             }
+        }
+
+        @JavascriptInterface
+        fun hasNativeWatcha(): Boolean = true
+
+        @JavascriptInterface
+        fun openWatchaNative(rawUrl: String?) {
+            showWatchaOverlay(rawUrl)
+        }
+
+        @JavascriptInterface
+        fun closeWatchaNative() {
+            hideWatchaOverlay()
         }
 
         /**

@@ -176,6 +176,12 @@ declare global {
       saveTextFile?: (filename: string, mimeType: string, content: string) => boolean;
       setSystemTheme?: (isDark: boolean, bgHex: string) => void;
       isNativeApp?: () => boolean;
+      /** 새 APK: 왓챠피디아 전용 최상위 네이티브 WebView(로그인 쿠키 유지) 사용 가능 여부 */
+      hasNativeWatcha?: () => boolean;
+      /** 새 APK: 네이티브 왓챠피디아 오버레이 열기 (pedia.watcha.com / watcha.com만 허용) */
+      openWatchaNative?: (url?: string) => void;
+      /** 새 APK: 네이티브 왓챠피디아 오버레이 닫기 */
+      closeWatchaNative?: () => void;
     };
     __readingLogNativeCb?: Record<string, (ok: boolean, body: string) => void>;
   }

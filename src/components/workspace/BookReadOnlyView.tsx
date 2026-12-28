@@ -22,7 +22,9 @@ import {
   diffDaysInclusive,
   formatKoreanDate,
 } from '../../utils/readingUtils';
+import { buildQuoteDraftText } from '../../utils/harusayu';
 import { BookCover } from '../common/BookCover';
+import { HarusayuSendButton } from '../common/HarusayuSendButton';
 import { StarRatingRow } from '../common/StarRating';
 
 interface BookReadOnlyViewProps {
@@ -366,13 +368,19 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
                   <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
                     “{q.text}”
                   </p>
-                  {(q.page || q.memo) && (
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
+                  <div className="mt-1.5 flex items-end justify-between gap-2">
+                    <p className="min-w-0 flex-1 text-[11px] text-zinc-500 dark:text-zinc-400 break-words">
                       {q.page ? `p.${q.page}` : ''}
                       {q.page && q.memo ? ' · ' : ''}
                       {q.memo || ''}
                     </p>
-                  )}
+                    <HarusayuSendButton
+                      text={buildQuoteDraftText(
+                        { title: book.title, author: book.author },
+                        q
+                      )}
+                    />
+                  </div>
                 </div>
               ))}
             </div>

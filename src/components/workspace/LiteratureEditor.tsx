@@ -418,6 +418,8 @@ export const LiteratureEditor: React.FC<LiteratureEditorProps> = ({
       {/* 5. 인상 깊은 문장(밑줄) */}
       <QuotesSection
         quotes={book.quotes}
+        bookTitle={book.title}
+        bookAuthor={book.author}
         onChange={(next) => onUpdateBook({ quotes: next })}
       />
     </div>

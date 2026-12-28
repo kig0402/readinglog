@@ -2,13 +2,22 @@ import React, { useState } from 'react';
 import { Plus, Quote, Trash2 } from 'lucide-react';
 import { QuoteNote } from '../../types/reading';
 import { generateId } from '../../utils/readingUtils';
+import { buildQuoteDraftText } from '../../utils/harusayu';
+import { HarusayuSendButton } from '../common/HarusayuSendButton';
 
 interface QuotesSectionProps {
   quotes: QuoteNote[];
+  bookTitle: string;
+  bookAuthor: string;
   onChange: (next: QuoteNote[]) => void;
 }
 
-export const QuotesSection: React.FC<QuotesSectionProps> = ({ quotes, onChange }) => {
+export const QuotesSection: React.FC<QuotesSectionProps> = ({
+  quotes,
+  bookTitle,
+  bookAuthor,
+  onChange,
+}) => {
   const [text, setText] = useState('');
   const [page, setPage] = useState('');
   const [memo, setMemo] = useState('');
@@ -84,25 +93,30 @@ export const QuotesSection: React.FC<QuotesSectionProps> = ({ quotes, onChange }
           {quotes.map((q) => (
             <div
               key={q.id}
-              className="p-3 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border-l-4 border-amber-400 dark:border-amber-600 flex items-start justify-between gap-2"
+              className="p-3 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border-l-4 border-amber-400 dark:border-amber-600"
             >
-              <div className="min-w-0 flex-1">
-                <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+              <div className="flex items-start justify-between gap-2">
+                <p className="min-w-0 flex-1 text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
                   “{q.text}”
                 </p>
-                <div className="flex items-center gap-2 mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {q.page && <span className="font-semibold">p.{q.page}</span>}
-                  {q.memo && <span>· {q.memo}</span>}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(q.id)}
+                  className="p-1.5 text-zinc-400 hover:text-rose-500 shrink-0"
+                  aria-label="문장 삭제"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => handleDelete(q.id)}
-                className="p-1.5 text-zinc-400 hover:text-rose-500 shrink-0"
-                aria-label="문장 삭제"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              <div className="mt-1.5 flex items-end justify-between gap-2">
+                <div className="min-w-0 flex-1 flex items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {q.page && <span className="font-semibold shrink-0">p.{q.page}</span>}
+                  {q.memo && <span className="min-w-0 break-words">· {q.memo}</span>}
+                </div>
+                <HarusayuSendButton
+                  text={buildQuoteDraftText({ title: bookTitle, author: bookAuthor }, q)}
+                />
+              </div>
             </div>
           ))}
         </div>

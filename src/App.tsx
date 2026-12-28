@@ -16,7 +16,7 @@ import { useTheme } from './hooks/useTheme';
 import { ReadingTab } from './components/reading/ReadingTab';
 import { CalendarTab } from './components/calendar/CalendarTab';
 import { ArchiveTab } from './components/archive/ArchiveTab';
-import { WatchaTab } from './components/watcha/WatchaTab';
+import { WatchaTab, hasNativeWatcha, openNativeWatchaOverlay } from './components/watcha/WatchaTab';
 import { AddBookSheet } from './components/reading/AddBookSheet';
 import { BookWorkspace } from './components/workspace/BookWorkspace';
 import { BookReadOnlyView } from './components/workspace/BookReadOnlyView';
@@ -45,6 +45,22 @@ export default function App() {
 
   const activeTabRef = useRef<MainTab>(activeTab);
   activeTabRef.current = activeTab;
+  // 네이티브 왓챠피디아 오버레이를 닫았을 때 돌아갈 직전의 독서로그 탭 (watcha 제외)
+  const lastNonWatchaTabRef = useRef<MainTab>('reading');
+  // 새 APK의 네이티브 최상위 WebView 브리지 사용 가능 여부
+  const nativeWatcha = hasNativeWatcha();
+  useEffect(() => {
+    if (activeTab !== 'watcha') lastNonWatchaTabRef.current = activeTab;
+  }, [activeTab]);
+  // 네이티브 환경에서는 왓챠피디아를 최상위 WebView 오버레이로만 연다. 오버레이를 닫으면
+  // (← 독서로그·뒤로가기) 직전에 보던 독서로그 화면이 그대로 드러나야 하므로 'watcha' 탭 상태로는
+  // 전환하지 않는다(중간 안내 카드 화면 없음). 혹시 다른 경로로 'watcha' 탭 상태가 되더라도
+  // 직전 탭으로 즉시 되돌리고 오버레이를 연다.
+  useEffect(() => {
+    if (!nativeWatcha || activeTab !== 'watcha') return;
+    openNativeWatchaOverlay();
+    setActiveTab(lastNonWatchaTabRef.current);
+  }, [activeTab, nativeWatcha]);
   const tokensRef = useRef<{
     settings?: string;
     search?: string;
@@ -328,6 +344,11 @@ export default function App() {
   };
 
   const performTabSwitch = (tab: MainTab) => {
+    if (tab === 'watcha' && hasNativeWatcha()) {
+      // 새 APK: 탭 전환(히스토리 push) 대신 최상위 네이티브 오버레이만 연다.
+      openNativeWatchaOverlay();
+      return;
+    }
     const prev = activeTabRef.current;
     if (tab === prev) return;
     const prevToken = tokensRef.current.tab;
@@ -341,6 +362,13 @@ export default function App() {
   };
 
   const handleTabSelect = (tab: MainTab) => {
+    if (tab === 'watcha' && hasNativeWatcha()) {
+      // 새 APK: 하단 왓챠피디아 탭을 누르면 최상위 네이티브 WebView 오버레이를 바로 연다.
+      // activeTab·히스토리·스크롤을 바꾸지 않으므로, 오버레이를 닫는 순간(← 독서로그·뒤로가기)
+      // 중간 안내 카드 없이 직전에 보던 독서로그 탭(스크롤·하위 화면 상태 포함)이 그대로 보인다.
+      openNativeWatchaOverlay();
+      return;
+    }
     if (tab === activeTabRef.current) {
       if (tab === 'calendar') setCalendarTodaySignal((n) => n + 1);
       return;
@@ -496,7 +524,7 @@ export default function App() {
                 onSelectBook={(id) => openBook(id, 'readonly')}
               />
             )}
-            {activeTab === 'watcha' && <WatchaTab />}
+            {activeTab === 'watcha' && !nativeWatcha && <WatchaTab />}
           </main>
 
           {/* Bottom 4-Tab Navigation (hidden automatically when typing / keyboard is open) */}

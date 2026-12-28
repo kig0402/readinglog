@@ -12,9 +12,10 @@ android {
         minSdk = 26
         targetSdk = 35
         // 빌드마다 versionCode가 자동 증가해 기존 설치 앱 삭제 없이 덮어쓰기 업데이트 가능
+        // 1.1.x: 왓챠피디아 전용 최상위 네이티브 WebView(로그인 유지) 추가 — 서명키는 그대로 유지
         val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
-        versionCode = 1 + runNumber
-        versionName = "1.0.${runNumber}"
+        versionCode = 1000 + runNumber
+        versionName = "1.1.${runNumber}"
     }
 
     val keystorePath = System.getenv("READINGLOG_KEYSTORE_PATH") ?: "readinglog-signing.p12"

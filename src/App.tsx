@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   BookOpen,
@@ -20,10 +20,12 @@ import { BookWorkspace } from './components/workspace/BookWorkspace';
 import { BookReadOnlyView } from './components/workspace/BookReadOnlyView';
 import { SettingsSheet } from './components/settings/SettingsSheet';
 import { SearchSheet } from './components/common/SearchSheet';
+import { BackNavProvider, useBackNavController } from './hooks/useBackNavigation';
 
 export default function App() {
   const store = useReadingStore();
   useTheme(store.settings.theme, store.settings.fontSize || 'normal');
+  const nav = useBackNavController();
 
   const [activeTab, setActiveTab] = useState<MainTab>('reading');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
@@ -34,6 +36,17 @@ export default function App() {
   const [toast, setToast] = useState<string>('');
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [calendarTodaySignal, setCalendarTodaySignal] = useState(0);
+
+  const activeTabRef = useRef<MainTab>(activeTab);
+  activeTabRef.current = activeTab;
+  const tokensRef = useRef<{
+    settings?: string;
+    search?: string;
+    addBook?: string;
+    book?: string;
+    bookMode?: string;
+    tab?: string;
+  }>({});
 
   useEffect(() => {
     const isTextField = (el: EventTarget | null) => {
@@ -82,30 +95,220 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  // Support Android back gesture / browser back button cleanly when inside a book workspace
-  const openBook = useCallback((bookId: string, mode: 'edit' | 'readonly' = 'edit') => {
+  // ---- History-backed navigation (Android back gesture / browser back) ----
+  // Priority when swiping back: top-most modal/sheet -> workspace sub view ->
+  // read-only -> edit mode -> book detail -> previous main tab -> exit.
+  const clearBookTokens = () => {
+    tokensRef.current.book = undefined;
+    tokensRef.current.bookMode = undefined;
+  };
+
+  const closeBook = () => {
+    const token = tokensRef.current.book;
+    clearBookTokens();
+    setSelectedBookId(null);
+    setBookViewMode('edit');
+    if (token) nav.closeLayer(token);
+  };
+
+  const attachBookLayer = (bookId: string, mode: 'edit' | 'readonly', replaceTop: boolean) => {
+    if (tokensRef.current.book) return;
+    const token = nav.nextToken('book');
+    tokensRef.current.book = token;
+    tokensRef.current.bookMode = undefined;
+    const onBack = () => {
+      clearBookTokens();
+      setSelectedBookId(null);
+      setBookViewMode('edit');
+    };
+    if (replaceTop && nav.size() > 0) {
+      nav.replaceTop(token, onBack);
+    } else {
+      nav.pushLayer(token, onBack);
+    }
     setSelectedBookId(bookId);
     setBookViewMode(mode);
-    try {
-      window.history.pushState({ bookId, mode }, '');
-    } catch {
-      // Ignore history errors
+  };
+
+  const pushBookLayer = (bookId: string, mode: 'edit' | 'readonly') => {
+    attachBookLayer(bookId, mode, false);
+  };
+
+  // Layers inside the current tab (calendar list view / filter panel) sit above
+  // the active tab entry. They must be popped before a book or another tab is
+  // opened, because the tab content unmounts and would orphan those entries.
+  const tabBaseIndex = () => {
+    const currentTabToken = tokensRef.current.tab;
+    return currentTabToken && nav.has(currentTabToken) ? nav.indexOf(currentTabToken) : -1;
+  };
+
+  const closeTabSubviewsThen = (fn: () => void) => {
+    const baseIndex = tabBaseIndex();
+    const layersAbove = nav.size() - (baseIndex + 1);
+    if (layersAbove <= 0) {
+      fn();
+      return;
     }
-  }, []);
+    nav.closeAbove(baseIndex, fn);
+  };
 
-  const closeBook = useCallback(() => {
-    setSelectedBookId(null);
-  }, []);
+  const openBook = (bookId: string, mode: 'edit' | 'readonly' = 'edit') => {
+    if (tokensRef.current.book) return;
+    closeTabSubviewsThen(() => pushBookLayer(bookId, mode));
+  };
 
-  useEffect(() => {
-    const onPopState = () => {
-      if (selectedBookId) {
-        setSelectedBookId(null);
-      }
+  const enterBookEdit = () => {
+    if (bookViewMode !== 'readonly') return;
+    if (!tokensRef.current.book) {
+      setBookViewMode('edit');
+      return;
+    }
+    const token = nav.nextToken('bookMode');
+    tokensRef.current.bookMode = token;
+    nav.pushLayer(token, () => {
+      tokensRef.current.bookMode = undefined;
+      setBookViewMode('readonly');
+    });
+    setBookViewMode('edit');
+  };
+
+  const openSettings = () => {
+    if (tokensRef.current.settings) {
+      setSettingsOpen(true);
+      return;
+    }
+    const token = nav.nextToken('settings');
+    tokensRef.current.settings = token;
+    nav.pushLayer(token, () => {
+      tokensRef.current.settings = undefined;
+      setSettingsOpen(false);
+    });
+    setSettingsOpen(true);
+  };
+
+  const closeSettings = () => {
+    const token = tokensRef.current.settings;
+    tokensRef.current.settings = undefined;
+    setSettingsOpen(false);
+    if (token) nav.closeLayer(token);
+  };
+
+  const openSettingsFromAddBook = () => {
+    // AddBookSheet resets its form, then hands the layer over to Settings.
+    const addToken = tokensRef.current.addBook;
+    tokensRef.current.addBook = undefined;
+    setAddBookOpen(false);
+    if (tokensRef.current.settings) {
+      setSettingsOpen(true);
+      return;
+    }
+    const token = nav.nextToken('settings');
+    tokensRef.current.settings = token;
+    const onBack = () => {
+      tokensRef.current.settings = undefined;
+      setSettingsOpen(false);
     };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [selectedBookId]);
+    if (addToken) {
+      nav.replaceTop(token, onBack);
+    } else {
+      nav.pushLayer(token, onBack);
+    }
+    setSettingsOpen(true);
+  };
+
+  const openSearch = () => {
+    if (tokensRef.current.search) {
+      setSearchOpen(true);
+      return;
+    }
+    const token = nav.nextToken('search');
+    tokensRef.current.search = token;
+    nav.pushLayer(token, () => {
+      tokensRef.current.search = undefined;
+      setSearchOpen(false);
+    });
+    setSearchOpen(true);
+  };
+
+  const closeSearch = () => {
+    const token = tokensRef.current.search;
+    tokensRef.current.search = undefined;
+    setSearchOpen(false);
+    if (token) nav.closeLayer(token);
+  };
+
+  const openAddBook = () => {
+    if (tokensRef.current.addBook) {
+      setAddBookOpen(true);
+      return;
+    }
+    const token = nav.nextToken('addBook');
+    tokensRef.current.addBook = token;
+    nav.pushLayer(token, () => {
+      tokensRef.current.addBook = undefined;
+      setAddBookOpen(false);
+    });
+    setAddBookOpen(true);
+  };
+
+  const closeAddBook = () => {
+    const token = tokensRef.current.addBook;
+    tokensRef.current.addBook = undefined;
+    setAddBookOpen(false);
+    if (token) nav.closeLayer(token);
+  };
+
+  const handleAddBook = (book: ReadingBook) => {
+    store.addBook(book);
+    const addToken = tokensRef.current.addBook;
+    tokensRef.current.addBook = undefined;
+    setAddBookOpen(false);
+    // Hand the Add Book history entry over to the new book workspace.
+    attachBookLayer(book.id, 'edit', Boolean(addToken));
+  };
+
+  const handleSearchSelectBook = (book: ReadingBook) => {
+    const searchToken = tokensRef.current.search;
+    tokensRef.current.search = undefined;
+    setSearchOpen(false);
+    if (tokensRef.current.book) return;
+    const mode: 'edit' | 'readonly' = book.status === 'reading' ? 'edit' : 'readonly';
+    const baseIndex = tabBaseIndex();
+    const subviewCount = searchToken ? nav.size() - (baseIndex + 1) - 1 : 0;
+    if (searchToken && subviewCount <= 0) {
+      // Reuse the search history entry so back returns straight to the book list
+      // instead of reopening the search sheet.
+      attachBookLayer(book.id, mode, true);
+      return;
+    }
+    if (searchToken) {
+      // Calendar sub views sit below the search entry: pop them together first.
+      nav.closeAbove(baseIndex, () => pushBookLayer(book.id, mode));
+      return;
+    }
+    pushBookLayer(book.id, mode);
+  };
+
+  const performTabSwitch = (tab: MainTab) => {
+    const prev = activeTabRef.current;
+    if (tab === prev) return;
+    const prevToken = tokensRef.current.tab;
+    const token = nav.nextToken('tab');
+    tokensRef.current.tab = token;
+    nav.pushLayer(token, () => {
+      tokensRef.current.tab = prevToken;
+      setActiveTab(prev);
+    });
+    setActiveTab(tab);
+  };
+
+  const handleTabSelect = (tab: MainTab) => {
+    if (tab === activeTabRef.current) {
+      if (tab === 'calendar') setCalendarTodaySignal((n) => n + 1);
+      return;
+    }
+    closeTabSubviewsThen(() => performTabSwitch(tab));
+  };
 
   const selectedBook = useMemo(
     () => (selectedBookId ? store.books.find((b) => b.id === selectedBookId) || null : null),
@@ -128,15 +331,8 @@ export default function App() {
     );
   };
 
-  const handleSearchSelectBook = useCallback(
-    (book: ReadingBook) => {
-      setSearchOpen(false);
-      openBook(book.id, book.status === 'reading' ? 'edit' : 'readonly');
-    },
-    [openBook]
-  );
-
   return (
+    <BackNavProvider controller={nav}>
     <div className="min-h-full bg-white dark:bg-[#0B0D10] text-zinc-900 dark:text-zinc-100">
       {selectedBook ? (
         bookViewMode === 'readonly' ? (
@@ -144,7 +340,7 @@ export default function App() {
             book={selectedBook}
             bookAiLogs={selectedBookAiLogs}
             onBack={closeBook}
-            onEdit={() => setBookViewMode('edit')}
+            onEdit={enterBookEdit}
             onResumeBook={handleResumeWithToast}
             onToast={showToast}
           />
@@ -161,7 +357,7 @@ export default function App() {
             onResumeBook={store.resumeBook}
             onSaveAiLog={store.saveAiLog}
             onDeleteAiLog={store.deleteAiLog}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenSettings={openSettings}
             onToast={showToast}
           />
         )
@@ -184,7 +380,7 @@ export default function App() {
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setSettingsOpen(true)}
+                  onClick={openSettings}
                   className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1 border transition whitespace-nowrap shrink-0 ${
                     store.user
                       ? 'bg-zinc-100 dark:bg-zinc-800/90 border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200'
@@ -203,7 +399,7 @@ export default function App() {
 
                 <button
                   type="button"
-                  onClick={() => setSearchOpen(true)}
+                  onClick={openSearch}
                   aria-label="책 검색"
                   className="p-2 rounded-full text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-95 transition shrink-0"
                 >
@@ -212,7 +408,7 @@ export default function App() {
 
                 <button
                   type="button"
-                  onClick={() => setSettingsOpen(true)}
+                  onClick={openSettings}
                   aria-label="설정"
                   className="p-2 rounded-full text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-95 transition shrink-0"
                 >
@@ -229,7 +425,7 @@ export default function App() {
                 books={store.books}
                 aiLogs={store.aiLogs}
                 onSelectBook={openBook}
-                onOpenAddBook={() => setAddBookOpen(true)}
+                onOpenAddBook={openAddBook}
               />
             )}
             {activeTab === 'calendar' && (
@@ -263,13 +459,7 @@ export default function App() {
                     <button
                       key={tab}
                       type="button"
-                      onClick={() => {
-                        if (tab === 'calendar' && activeTab === 'calendar') {
-                          setCalendarTodaySignal((n) => n + 1);
-                        } else {
-                          setActiveTab(tab);
-                        }
-                      }}
+                      onClick={() => handleTabSelect(tab)}
                       className={`flex flex-col items-center justify-center gap-1 rounded-2xl transition active:scale-95 ${
                         isActive
                           ? 'text-zinc-900 dark:text-white'
@@ -298,13 +488,10 @@ export default function App() {
       {/* Add Book BottomSheet */}
       <AddBookSheet
         open={addBookOpen}
-        onClose={() => setAddBookOpen(false)}
+        onClose={closeAddBook}
         settings={store.settings}
-        onAddBook={(book) => {
-          store.addBook(book);
-          openBook(book.id);
-        }}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onAddBook={handleAddBook}
+        onOpenSettings={openSettingsFromAddBook}
         onToast={showToast}
       />
 
@@ -313,14 +500,14 @@ export default function App() {
         open={searchOpen}
         books={store.books}
         aiLogs={store.aiLogs}
-        onClose={() => setSearchOpen(false)}
+        onClose={closeSearch}
         onSelectBook={handleSearchSelectBook}
       />
 
       {/* Settings BottomSheet */}
       <SettingsSheet
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        onClose={closeSettings}
         user={store.user}
         syncStatus={store.syncStatus}
         syncError={store.syncError}
@@ -342,5 +529,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </BackNavProvider>
   );
 }

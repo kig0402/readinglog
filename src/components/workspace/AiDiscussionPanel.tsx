@@ -21,6 +21,8 @@ import {
 } from '../../types/reading';
 import { sendBookDiscussionMessage, summarizeDiscussion } from '../../services/gemini';
 import { generateId } from '../../utils/readingUtils';
+import { buildAiMessageDraftText } from '../../utils/harusayu';
+import { HarusayuSendButton } from '../common/HarusayuSendButton';
 
 interface AiDiscussionPanelProps {
   book: ReadingBook;
@@ -308,7 +310,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
             messages.map((m) => (
               <div
                 key={m.id}
-                className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
               >
                 <div
                   className={`max-w-[88%] px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
@@ -319,6 +321,12 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
                 >
                   {m.text}
                 </div>
+                {m.role === 'model' && m.text.trim() && (
+                  <HarusayuSendButton
+                    text={buildAiMessageDraftText(book.title, m.text)}
+                    className="mt-1"
+                  />
+                )}
               </div>
             ))
           )}

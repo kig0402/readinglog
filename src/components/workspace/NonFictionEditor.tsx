@@ -399,6 +399,8 @@ export const NonFictionEditor: React.FC<NonFictionEditorProps> = ({
 
       <QuotesSection
         quotes={book.quotes}
+        bookTitle={book.title}
+        bookAuthor={book.author}
         onChange={(next) => onUpdateBook({ quotes: next })}
       />
     </div>

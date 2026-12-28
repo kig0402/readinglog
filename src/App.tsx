@@ -24,6 +24,9 @@ import { SettingsSheet } from './components/settings/SettingsSheet';
 import { SearchSheet } from './components/common/SearchSheet';
 import { BackNavProvider, useBackNavController } from './hooks/useBackNavigation';
 
+/** visualViewport 높이가 이만큼 이상 줄면 소프트 키보드가 올라온 것으로 본다 (주소창 변화는 이보다 작다) */
+const KEYBOARD_MIN_HEIGHT_PX = 120;
+
 export default function App() {
   const store = useReadingStore();
   useTheme(store.settings.theme, store.settings.fontSize || 'normal');
@@ -37,6 +40,7 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [toast, setToast] = useState<string>('');
   const [isInputFocused, setIsInputFocused] = useState(false);
+  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const [calendarTodaySignal, setCalendarTodaySignal] = useState(0);
 
   const activeTabRef = useRef<MainTab>(activeTab);
@@ -83,6 +87,39 @@ export default function App() {
       if (blurTimer) window.clearTimeout(blurTimer);
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
+    };
+  }, []);
+
+  // 왓챠피디아 iframe 안의 입력칸(검색 탭 등)을 눌러 키보드가 올라오면 부모 문서에서는 focusin이 잡히지 않는다.
+  // 그래서 visualViewport(또는 window.innerHeight)가 키보드 높이만큼 줄어든 것으로 키보드 열림을 감지한다.
+  // 키보드가 올라와 있는 동안에는 하단 탭 바와 같은 높이의 pb-tabbar 패딩을 함께 숨겨, 키보드 바로 위에
+  // 흰 여백이 남지 않고 iframe이 남은 높이를 끝까지 채우게 한다.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const readHeight = () => Math.round(vv ? vv.height : window.innerHeight);
+    let baseHeight = 0;
+    let baseWidth = 0;
+    const update = () => {
+      const h = readHeight();
+      const w = window.innerWidth;
+      if (w !== baseWidth) {
+        // 첫 측정이거나 회전 등으로 폭이 바뀌면 지금 높이를 기준으로 다시 잡는다.
+        baseWidth = w;
+        baseHeight = h;
+      } else if (h > baseHeight) {
+        // 키보드가 닫혔거나 주소창이 숨는 등으로 높이가 커지면 기준을 갱신한다.
+        baseHeight = h;
+      }
+      setIsKeyboardOpen(baseHeight - h >= KEYBOARD_MIN_HEIGHT_PX);
+    };
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    vv?.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+      vv?.removeEventListener('resize', update);
     };
   }, []);
 
@@ -431,7 +468,13 @@ export default function App() {
           </header>
 
           {/* Main Tab Content */}
-          <main className={activeTab === 'watcha' ? 'flex-1 min-h-0 flex flex-col pb-tabbar' : 'flex-1'}>
+          <main
+            className={
+              activeTab === 'watcha'
+                ? `flex-1 min-h-0 flex flex-col ${isInputFocused || isKeyboardOpen ? 'pb-0' : 'pb-tabbar'}`
+                : 'flex-1'
+            }
+          >
             {activeTab === 'reading' && (
               <ReadingTab
                 books={store.books}
@@ -457,7 +500,7 @@ export default function App() {
           </main>
 
           {/* Bottom 4-Tab Navigation (hidden automatically when typing / keyboard is open) */}
-          {!isInputFocused && (
+          {!isInputFocused && !(activeTab === 'watcha' && isKeyboardOpen) && (
             <nav
               aria-label="하단 탭"
               className="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#0F1216]/95 backdrop-blur-lg border-t border-zinc-200/80 dark:border-zinc-800/90 pb-safe"

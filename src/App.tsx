@@ -446,9 +446,11 @@ export default function App() {
           <header className="sticky top-0 z-30 pt-safe bg-white/95 dark:bg-[#0B0D10]/95 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80">
             <div className="px-3 py-2.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-2xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 flex items-center justify-center shadow-sm shrink-0">
-                  <BookOpen className="w-[18px] h-[18px]" />
-                </div>
+                <img
+                  src="./icon-192.png"
+                  alt="미디어로그"
+                  className="w-9 h-9 rounded-2xl shadow-sm shrink-0 object-cover"
+                />
                 <div className="flex items-center min-w-0">
                   <h1 className="font-ridibatang text-[23px] font-normal tracking-tight leading-tight text-zinc-900 dark:text-white whitespace-nowrap">
                     미디어로그

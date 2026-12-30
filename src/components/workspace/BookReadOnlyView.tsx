@@ -53,6 +53,8 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
   onToast,
 }) => {
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
+  const [castOpen, setCastOpen] = useState(true);
+  const [notesSectionOpen, setNotesSectionOpen] = useState(true);
   const mediaType = getMediaType(book);
   const isBook = mediaType === 'book';
   const labels = getMediaActionLabels(mediaType);

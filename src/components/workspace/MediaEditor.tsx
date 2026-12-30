@@ -29,8 +29,10 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({ book, subTab, onUpdate
   const isDrama = mediaType === 'drama';
   const isOther = mediaType === 'other';
 
-  // Overview toggle
+  // Overview & section accordion toggles
   const [overviewOpen, setOverviewOpen] = useState(false);
+  const [castOpen, setCastOpen] = useState(true);
+  const [notesSectionOpen, setNotesSectionOpen] = useState(true);
 
   // Character form & edit state (supports TMDB actorName + profileUrl + personal memo)
   const [charName, setCharName] = useState('');
@@ -200,19 +202,36 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({ book, subTab, onUpdate
 
         {/* 1. 등장인물 (영화·드라마: TMDB 출연진 + 개인 메모 / 기타: 인물·핵심 키워드) */}
         <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3 py-3.5 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-zinc-900 dark:text-zinc-100" />
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+          <button
+            type="button"
+            onClick={() => setCastOpen((v) => !v)}
+            aria-expanded={castOpen}
+            className="w-full flex items-center justify-between gap-2 text-left active:opacity-80 transition"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Users className="w-4 h-4 text-zinc-900 dark:text-zinc-100 shrink-0" />
+              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
                 {isOther ? '1. 인물 / 핵심 키워드 (선택)' : '1. 등장인물 (출연진 · 개인 메모)'}
               </h3>
             </div>
-            <span className="text-xs text-zinc-400 tabular-nums">
-              {book.characters.length}
-              {isOther ? '개' : '명'}
-            </span>
-          </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-xs text-zinc-400 tabular-nums">
+                {book.characters.length}
+                {isOther ? '개' : '명'}
+              </span>
+              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
+                {castOpen ? '접기' : '펼치기'}
+                {castOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </span>
+            </div>
+          </button>
 
+          {castOpen && (
+          <>
           <form onSubmit={handleAddCharacter} className="space-y-2">
             <div className={isOther ? '' : 'grid grid-cols-2 gap-2'}>
               <input
@@ -392,20 +411,40 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({ book, subTab, onUpdate
               )}
             </div>
           )}
+          </>
+          )}
         </section>
 
         {/* 2. Movie: 사건별·장면별 메모 */}
         {isMovie && (
           <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3 py-3.5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <ListChecks className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+            <button
+              type="button"
+              onClick={() => setNotesSectionOpen((v) => !v)}
+              aria-expanded={notesSectionOpen}
+              className="w-full flex items-center justify-between gap-2 text-left active:opacity-80 transition"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <ListChecks className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
                   2. 사건별 · 장면별 메모
                 </h3>
               </div>
-              <span className="text-xs text-zinc-400 tabular-nums">{book.events.length}건</span>
-            </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-xs text-zinc-400 tabular-nums">{book.events.length}건</span>
+                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
+                  {notesSectionOpen ? '접기' : '펼치기'}
+                  {notesSectionOpen ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </span>
+              </div>
+            </button>
+
+            {notesSectionOpen && (
+            <>
 
             <form onSubmit={handleAddEvent} className="space-y-2">
               <input
@@ -519,25 +558,44 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({ book, subTab, onUpdate
                 )}
               </div>
             )}
+            </>
+            )}
           </section>
         )}
 
         {/* 2. Drama / Other: 회차별 또는 회차/주제별 메모 */}
         {(isDrama || isOther) && (
           <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3 py-3.5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Tv className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+            <button
+              type="button"
+              onClick={() => setNotesSectionOpen((v) => !v)}
+              aria-expanded={notesSectionOpen}
+              className="w-full flex items-center justify-between gap-2 text-left active:opacity-80 transition"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Tv className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
+                <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
                   {isDrama ? '2. 회차별 핵심 내용 · 주요 스토리 메모' : '2. 회차 / 주제별 메모'}
                 </h3>
               </div>
-              <span className="text-xs text-zinc-400 tabular-nums">
-                {sortedEpisodes.filter((e) => e.summary.trim() || (e.thoughts || '').trim()).length}/
-                {sortedEpisodes.length}
-              </span>
-            </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-xs text-zinc-400 tabular-nums">
+                  {sortedEpisodes.filter((e) => e.summary.trim() || (e.thoughts || '').trim()).length}/
+                  {sortedEpisodes.length}
+                </span>
+                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
+                  {notesSectionOpen ? '접기' : '펼치기'}
+                  {notesSectionOpen ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </span>
+              </div>
+            </button>
 
+            {notesSectionOpen && (
+            <>
             {/* Season filter chips when multiple seasons exist */}
             {availableSeasons.length > 1 && (
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
@@ -715,6 +773,8 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({ book, subTab, onUpdate
                   );
                 })}
               </div>
+            )}
+            </>
             )}
           </section>
         )}

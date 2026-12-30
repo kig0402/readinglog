@@ -20,7 +20,7 @@ import {
   ReadingSettings,
 } from '../../types/reading';
 import { sendBookDiscussionMessage, summarizeDiscussion } from '../../services/gemini';
-import { generateId } from '../../utils/readingUtils';
+import { generateId, isShortStoryBook } from '../../utils/readingUtils';
 import { buildAiMessageDraftText } from '../../utils/harusayu';
 import { HarusayuSendButton } from '../common/HarusayuSendButton';
 
@@ -62,11 +62,17 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
 
   const quickPrompts =
     book.type === 'literature'
-      ? [
-          '내가 적은 등장인물과 사건 로그를 보고, 작품의 핵심 주제와 인물 동기를 함께 이야기해 보자.',
-          '내 감상에서 더 깊이 생각해 볼 만한 상징이나 관점이 있을까?',
-          '가장 인상 깊은 인물에게 질문을 던진다면 어떤 점이 흥미로울까?',
-        ]
+      ? isShortStoryBook(book)
+        ? [
+            '내가 단편별로 적은 등장인물과 줄거리를 보고, 단편들 사이를 관통하는 주제를 함께 이야기해 보자.',
+            '가장 인상 깊었던 단편의 의미와 상징을 더 깊이 생각해 볼 관점이 있을까?',
+            '단편집 전체에 대한 내 감상에서 놓친 관점이나 다른 단편과의 연결은 무엇일까?',
+          ]
+        : [
+            '내가 적은 등장인물과 사건 로그를 보고, 작품의 핵심 주제와 인물 동기를 함께 이야기해 보자.',
+            '내 감상에서 더 깊이 생각해 볼 만한 상징이나 관점이 있을까?',
+            '가장 인상 깊은 인물에게 질문을 던진다면 어떤 점이 흥미로울까?',
+          ]
       : [
           '내가 작성한 챕터별 요약과 최종 요약을 종합 검토해 줘. 잘 정리한 부분과 놓친 핵심을 짚어 줄래?',
           '저자의 핵심 주장에 대해 비판적으로 생각해 볼 논점이나 반론은 무엇일까?',

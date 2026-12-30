@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { AiChatMessage, AiPersona, ReadingBook } from '../types/reading';
+import { getSortedShortStories, isShortStoryBook } from '../utils/readingUtils';
 
 const GEMINI_MODEL = 'gemini-helium';
 
@@ -17,7 +18,15 @@ function buildBookContext(book: ReadingBook): string {
   lines.push(`- 제목: ${book.title}`);
   lines.push(`- 작가: ${book.author || '미상'}`);
   if (book.publisher) lines.push(`- 출판사: ${book.publisher}`);
-  lines.push(`- 유형: ${book.type === 'literature' ? '문학 (소설/세계문학)' : '비문학 (인문/철학/교양/실용)'}`);
+  lines.push(
+    `- 유형: ${
+      book.type === 'literature'
+        ? isShortStoryBook(book)
+          ? '문학 — 단편소설 모음집 (단편집)'
+          : '문학 (소설/세계문학)'
+        : '비문학 (인문/철학/교양/실용)'
+    }`
+  );
   lines.push(`- 장르: ${book.genre || '미지정'}`);
   lines.push(
     `- 현재 독서 상태: ${
@@ -31,25 +40,46 @@ function buildBookContext(book: ReadingBook): string {
   if (book.totalPages) lines.push(`- 전체 분량: ${book.totalPages}쪽`);
 
   if (book.type === 'literature') {
-    lines.push('\n[1. 내가 정리한 등장인물]');
-    if (book.characters.length === 0) {
-      lines.push('(아직 기록 없음)');
+    if (isShortStoryBook(book)) {
+      const stories = getSortedShortStories(book);
+      lines.push('\n[1. 수록 단편별 기록]');
+      if (stories.length === 0) {
+        lines.push('(아직 기록 없음)');
+      } else {
+        stories.forEach((s, idx) => {
+          lines.push(`## 단편 ${idx + 1}. ${s.title.trim() || '제목 미기재'}`);
+          if (s.characters.trim()) lines.push(`  - 등장인물: ${s.characters.trim().replace(/\n/g, ' / ')}`);
+          if (s.plot.trim()) lines.push(`  - 줄거리: ${s.plot.trim()}`);
+          if (s.memo.trim()) lines.push(`  - 메모: ${s.memo.trim()}`);
+        });
+      }
+
+      lines.push('\n[2. 작품 전체 메모]');
+      lines.push(book.fullPlot.trim() || '(아직 기록 없음)');
+
+      lines.push('\n[3. 나의 감상]');
+      lines.push(book.review.trim() || '(아직 기록 없음)');
     } else {
-      book.characters.forEach((c) => lines.push(`- ${c.name}: ${c.role}`));
+      lines.push('\n[1. 내가 정리한 등장인물]');
+      if (book.characters.length === 0) {
+        lines.push('(아직 기록 없음)');
+      } else {
+        book.characters.forEach((c) => lines.push(`- ${c.name}: ${c.role}`));
+      }
+
+      lines.push('\n[2. 내가 기록한 주요 사건 로그]');
+      if (book.events.length === 0) {
+        lines.push('(아직 기록 없음)');
+      } else {
+        book.events.forEach((ev) => lines.push(`- [${ev.location || '위치 미기재'}] ${ev.summary}`));
+      }
+
+      lines.push('\n[3. 내가 정리한 전체 줄거리]');
+      lines.push(book.fullPlot.trim() || '(아직 기록 없음)');
+
+      lines.push('\n[4. 나의 감상]');
+      lines.push(book.review.trim() || '(아직 기록 없음)');
     }
-
-    lines.push('\n[2. 내가 기록한 주요 사건 로그]');
-    if (book.events.length === 0) {
-      lines.push('(아직 기록 없음)');
-    } else {
-      book.events.forEach((ev) => lines.push(`- [${ev.location || '위치 미기재'}] ${ev.summary}`));
-    }
-
-    lines.push('\n[3. 내가 정리한 전체 줄거리]');
-    lines.push(book.fullPlot.trim() || '(아직 기록 없음)');
-
-    lines.push('\n[4. 나의 감상]');
-    lines.push(book.review.trim() || '(아직 기록 없음)');
   } else {
     lines.push('\n[1. 챕터별 요약 및 단상]');
     if (book.chapters.length === 0) {
@@ -91,7 +121,9 @@ function buildSystemInstruction(
 
   const templateRole =
     book.type === 'literature'
-      ? '문학 작품 토론 파트너로서 독자가 적은 등장인물, 사건 로그, 줄거리, 감상, 밑줄을 꼼꼼히 읽고 작품의 의미·상징·인물의 심리적 동기를 함께 의논하세요.'
+      ? isShortStoryBook(book)
+        ? '단편소설 모음집 토론 파트너로서 독자가 단편별로 적은 편 제목·등장인물·줄거리·메모와 전체 감상, 밑줄을 꼼꼼히 읽고 각 단편의 의미·상징·인물의 심리적 동기와 단편들 사이의 연결을 함께 의논하세요.'
+        : '문학 작품 토론 파트너로서 독자가 적은 등장인물, 사건 로그, 줄거리, 감상, 밑줄을 꼼꼼히 읽고 작품의 의미·상징·인물의 심리적 동기를 함께 의논하세요.'
       : '비문학 독서 검토 파트너로서 독자가 정리한 각 챕터 요약과 최종 전체 요약을 종합 검토해 "각 챕터 요약을 핵심에 맞게 잘 정리했는지", "놓친 핵심 개념이나 반론·확장해서 생각해 볼 논점은 무엇인지" 구체적으로 피드백하고 함께 의논하세요.';
 
   const spoilerRule = spoilerFree

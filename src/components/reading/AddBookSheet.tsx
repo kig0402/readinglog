@@ -68,6 +68,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
   const [publisher, setPublisher] = useState('');
   const [genre, setGenre] = useState('세계문학');
   const [type, setType] = useState<BookType>('literature');
+  const [isShortStoryCollection, setIsShortStoryCollection] = useState(false);
   const [coverUrl, setCoverUrl] = useState('');
   const [isbn13, setIsbn13] = useState('');
   const [totalPages, setTotalPages] = useState('');
@@ -97,6 +98,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
     setPublisher('');
     setGenre('세계문학');
     setType('literature');
+    setIsShortStoryCollection(false);
     setCoverUrl('');
     setIsbn13('');
     setTotalPages('');
@@ -167,6 +169,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
     setPublisher(detailed.publisher);
     setGenre(detailed.genre);
     setType(detailed.suggestedType);
+    setIsShortStoryCollection(false);
     setCoverUrl(detailed.cover);
     setIsbn13(detailed.isbn13 || detailed.isbn);
     setTotalPages(detailed.totalPages ? String(detailed.totalPages) : '');
@@ -270,6 +273,8 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
       characters: [],
       events: [],
       fullPlot: '',
+      isShortStoryCollection: type === 'literature' ? isShortStoryCollection : false,
+      shortStories: [],
       chapters: initialChapters,
       review: '',
       quotes: [],
@@ -278,7 +283,11 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
     };
 
     onAddBook(newBook);
-    onToast(`《${newBook.title}》 독서를 시작했어요!`);
+    onToast(
+      newBook.isShortStoryCollection
+        ? `《${newBook.title}》 단편소설 모음집으로 독서를 시작했어요!`
+        : `《${newBook.title}》 독서를 시작했어요!`
+    );
     handleClose();
   };
 
@@ -617,6 +626,46 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                 </p>
               </button>
             </div>
+
+            {type === 'literature' && (
+              <div className="mt-2 rounded-2xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-zinc-800 p-2.5 space-y-2">
+                <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                  문학 형식
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsShortStoryCollection(false)}
+                    aria-pressed={!isShortStoryCollection}
+                    className={`py-2 px-2 rounded-xl text-xs font-bold border transition ${
+                      !isShortStoryCollection
+                        ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                        : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700'
+                    }`}
+                  >
+                    장편 · 단일 작품
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsShortStoryCollection(true)}
+                    aria-pressed={isShortStoryCollection}
+                    className={`py-2 px-2 rounded-xl text-xs font-bold border transition ${
+                      isShortStoryCollection
+                        ? 'bg-amber-600 text-white border-amber-600'
+                        : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700'
+                    }`}
+                  >
+                    단편소설 모음집
+                  </button>
+                </div>
+                {isShortStoryCollection && (
+                  <p className="text-[11px] text-amber-700 dark:text-amber-400 leading-relaxed">
+                    한 권에 여러 단편이 실린 책이에요. 등록한 뒤 [수록 단편] 탭에서 편마다 제목·등장인물·줄거리를
+                    따로 기록할 수 있어요.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Preview + Core fields */}

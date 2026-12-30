@@ -20,6 +20,8 @@ import {
   buildOneClickReviewText,
   diffDaysInclusive,
   formatKoreanDate,
+  getSortedShortStories,
+  isShortStoryBook,
   todayDateKey,
 } from '../../utils/readingUtils';
 import { BookCover } from '../common/BookCover';
@@ -91,6 +93,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const [metaPublisher, setMetaPublisher] = useState(book.publisher);
   const [metaGenre, setMetaGenre] = useState(book.genre);
   const [metaType, setMetaType] = useState<BookType>(book.type);
+  const [metaIsShortStory, setMetaIsShortStory] = useState(Boolean(book.isShortStoryCollection));
   const [metaStartDate, setMetaStartDate] = useState(book.startDate);
   const [metaPages, setMetaPages] = useState(book.totalPages ? String(book.totalPages) : '');
 
@@ -145,6 +148,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     setMetaPublisher(book.publisher);
     setMetaGenre(book.genre);
     setMetaType(book.type);
+    setMetaIsShortStory(Boolean(book.isShortStoryCollection));
     setMetaStartDate(book.startDate);
     setMetaPages(book.totalPages ? String(book.totalPages) : '');
     setEditMetaOpen(true);
@@ -152,17 +156,30 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
   const handleSaveMeta = () => {
     if (!metaTitle.trim()) return;
+    const nextIsShortStory = metaType === 'literature' && metaIsShortStory;
+    const wasShortStory = isShortStoryBook(book);
+    const legacyExists =
+      book.characters.length > 0 || book.events.length > 0 || Boolean(book.fullPlot.trim());
     onUpdateBook(book.id, {
       title: metaTitle.trim(),
       author: metaAuthor.trim(),
       publisher: metaPublisher.trim(),
       genre: metaGenre,
       type: metaType,
+      isShortStoryCollection: nextIsShortStory,
       startDate: metaStartDate || book.startDate,
       totalPages: metaPages ? Math.max(1, Number(metaPages) || 0) : null,
     });
     setEditMetaOpen(false);
-    onToast('도서 정보를 수정했어요.');
+    if (!wasShortStory && nextIsShortStory && legacyExists) {
+      onToast('단편소설 모음집으로 전환했어요. 기존 기록은 보존돼요.');
+    } else if (!wasShortStory && nextIsShortStory) {
+      onToast('단편소설 모음집으로 전환했어요. [수록 단편]에서 단편을 추가해 보세요.');
+    } else if (wasShortStory && !nextIsShortStory) {
+      onToast('장편 · 단일 작품으로 바꿨어요. 단편 기록은 보존돼요.');
+    } else {
+      onToast('도서 정보를 수정했어요.');
+    }
   };
 
   const handleDelete = () => {
@@ -175,6 +192,8 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
   const completedDays =
     book.status === 'completed' ? diffDaysInclusive(book.startDate, book.endDate) : null;
+  const shortStoryMode = isShortStoryBook(book);
+  const shortStoryCount = getSortedShortStories(book).length;
 
   return (
     <div className="min-h-full bg-white dark:bg-[#0B0D10] pb-16">
@@ -225,8 +244,17 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                       : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
                   }`}
                 >
-                  {book.type === 'literature' ? '문학 템플릿' : '비문학 템플릿'}
+                  {book.type === 'literature'
+                    ? shortStoryMode
+                      ? '문학 · 단편집'
+                      : '문학 템플릿'
+                    : '비문학 템플릿'}
                 </span>
+                {shortStoryMode && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 tabular-nums">
+                    수록 단편 {shortStoryCount}편
+                  </span>
+                )}
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
                   {book.genre}
                 </span>
@@ -358,7 +386,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 : 'text-zinc-600 dark:text-zinc-400'
             }`}
           >
-            {book.type === 'literature' ? '인물 · 사건' : '챕터 요약'}
+            {shortStoryMode
+              ? '수록 단편'
+              : book.type === 'literature'
+                ? '인물 · 사건'
+                : '챕터 요약'}
           </button>
           <button
             type="button"
@@ -369,7 +401,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 : 'text-zinc-600 dark:text-zinc-400'
             }`}
           >
-            {book.type === 'literature' ? '줄거리 · 감상' : '전체 요약 · 밑줄'}
+            {shortStoryMode
+              ? '전체 메모 · 감상'
+              : book.type === 'literature'
+                ? '줄거리 · 감상'
+                : '전체 요약 · 밑줄'}
           </button>
           <button
             type="button"
@@ -612,6 +648,51 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               </select>
             </div>
           </div>
+          {metaType === 'literature' && (
+            <div className="p-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-zinc-800 space-y-2">
+              <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">문학 형식</label>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setMetaIsShortStory(false)}
+                  aria-pressed={!metaIsShortStory}
+                  className={`py-2 rounded-xl text-xs font-bold border transition ${
+                    !metaIsShortStory
+                      ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                      : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700'
+                  }`}
+                >
+                  장편 · 단일 작품
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMetaIsShortStory(true)}
+                  aria-pressed={metaIsShortStory}
+                  className={`py-2 rounded-xl text-xs font-bold border transition ${
+                    metaIsShortStory
+                      ? 'bg-amber-600 text-white border-amber-600'
+                      : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700'
+                  }`}
+                >
+                  단편소설 모음집
+                </button>
+              </div>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                단편소설 모음집은 [수록 단편] 탭에서 편마다 제목·등장인물·줄거리를 나눠 기록해요.
+              </p>
+              {metaIsShortStory &&
+                !isShortStoryBook(book) &&
+                (book.characters.length > 0 ||
+                  book.events.length > 0 ||
+                  Boolean(book.fullPlot.trim())) && (
+                  <p className="text-[11px] text-amber-700 dark:text-amber-400 leading-relaxed">
+                    기존 등장인물·사건·줄거리 기록은 삭제되지 않고 보존돼요. 저장 후 [수록 단편]에서 첫
+                    단편으로 옮길 수 있어요.
+                  </p>
+                )}
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="text-xs font-semibold text-zinc-500">독서 시작일</label>

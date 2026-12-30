@@ -10,8 +10,9 @@ import {
   Users,
 } from 'lucide-react';
 import { CharacterNote, EventLog, ReadingBook } from '../../types/reading';
-import { generateId } from '../../utils/readingUtils';
+import { generateId, isShortStoryBook } from '../../utils/readingUtils';
 import { QuotesSection } from './QuotesSection';
+import { ShortStoryEditor } from './ShortStoryEditor';
 
 interface LiteratureEditorProps {
   book: ReadingBook;
@@ -24,6 +25,8 @@ export const LiteratureEditor: React.FC<LiteratureEditorProps> = ({
   subTab,
   onUpdateBook,
 }) => {
+  const shortStoryMode = isShortStoryBook(book);
+
   // Character form state
   const [charName, setCharName] = useState('');
   const [charRole, setCharRole] = useState('');
@@ -91,6 +94,11 @@ export const LiteratureEditor: React.FC<LiteratureEditorProps> = ({
   };
 
   if (subTab === 'notes') {
+    // 단편소설 모음집: 단일 등장인물·사건 대신 단편별 카드(편 제목·등장인물·줄거리·메모)로 기록
+    if (shortStoryMode) {
+      return <ShortStoryEditor book={book} onUpdateBook={onUpdateBook} />;
+    }
+
     return (
       <div className="space-y-4">
         {/* 1. 등장인물 노트 */}
@@ -364,7 +372,7 @@ export const LiteratureEditor: React.FC<LiteratureEditorProps> = ({
           <div className="flex items-center gap-2">
             <BookText className="w-4 h-4 text-zinc-900 dark:text-zinc-100" />
             <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-              3. 전체 줄거리 정리
+              {shortStoryMode ? '3. 작품 전체 메모 (선택)' : '3. 전체 줄거리 정리'}
             </h3>
           </div>
           {book.events.length > 0 && (
@@ -394,8 +402,12 @@ export const LiteratureEditor: React.FC<LiteratureEditorProps> = ({
         <textarea
           value={book.fullPlot}
           onChange={(e) => onUpdateBook({ fullPlot: e.target.value })}
-          rows={5}
-          placeholder="기록해 둔 주요 사건 로그를 참고해 작품의 전체 줄거리를 한눈에 정리해 보세요."
+          rows={shortStoryMode ? 3 : 5}
+          placeholder={
+            shortStoryMode
+              ? '단편별 줄거리는 [수록 단편] 탭에서 적고, 여기에는 단편집 전체를 관통하는 주제나 작품 세계에 대한 메모를 남겨 보세요.'
+              : '기록해 둔 주요 사건 로그를 참고해 작품의 전체 줄거리를 한눈에 정리해 보세요.'
+          }
           className="w-full px-3.5 py-3 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-200"
         />
       </section>
@@ -410,7 +422,11 @@ export const LiteratureEditor: React.FC<LiteratureEditorProps> = ({
           value={book.review}
           onChange={(e) => onUpdateBook({ review: e.target.value })}
           rows={6}
-          placeholder="작품을 읽고 느낀 점, 인물에게 공감하거나 의아했던 부분, 오래 남는 여운을 자유롭게 적어 보세요."
+          placeholder={
+            shortStoryMode
+              ? '단편들을 함께 읽고 느낀 점, 전체를 관통하는 주제나 가장 인상 깊었던 단편에 대해 자유롭게 적어 보세요.'
+              : '작품을 읽고 느낀 점, 인물에게 공감하거나 의아했던 부분, 오래 남는 여운을 자유롭게 적어 보세요.'
+          }
           className="w-full px-3.5 py-3 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-200"
         />
       </section>

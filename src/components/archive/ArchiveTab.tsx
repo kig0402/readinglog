@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowUpDown } from 'lucide-react';
 import { ReadingBook } from '../../types/reading';
-import { getBookActivityEndDate } from '../../utils/readingUtils';
+import { getBookActivityEndDate, isShortStoryBook } from '../../utils/readingUtils';
 import { BookCover } from '../common/BookCover';
 import { StarRatingRow } from '../common/StarRating';
 
@@ -62,6 +62,7 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) =
   const [sortBy, setSortBy] = useState<SortKey>('latest');
   const [genreFilter, setGenreFilter] = useState('all');
   const [authorFilter, setAuthorFilter] = useState('all');
+  const [onlyShortStories, setOnlyShortStories] = useState(false);
 
   // Available years (always includes the current year) + '전체 기간'
   const availableYears = useMemo(() => {
@@ -91,6 +92,10 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) =
     return { all: yearBooks.length, reading, completed, dropped };
   }, [yearBooks]);
 
+  const hasShortStories = useMemo(
+    () => yearBooks.some((b) => isShortStoryBook(b)),
+    [yearBooks]
+  );
   const availableGenres = useMemo(
     () => Array.from(new Set(yearBooks.map((b) => b.genre).filter(Boolean))).sort(),
     [yearBooks]
@@ -107,6 +112,7 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) =
       if (segment === 'dropped' && b.status !== 'dropped') return false;
       if (genreFilter !== 'all' && b.genre !== genreFilter) return false;
       if (authorFilter !== 'all' && b.author !== authorFilter) return false;
+      if (onlyShortStories && !isShortStoryBook(b)) return false;
       return true;
     });
 
@@ -121,18 +127,20 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) =
       if (db !== da) return db.localeCompare(da);
       return (b.updatedAt || 0) - (a.updatedAt || 0);
     });
-  }, [yearBooks, segment, genreFilter, authorFilter, sortBy]);
+  }, [yearBooks, segment, genreFilter, authorFilter, onlyShortStories, sortBy]);
 
   const handleSelectYear = (year: string) => {
     setSelectedYear(year);
     setGenreFilter('all');
     setAuthorFilter('all');
+    setOnlyShortStories(false);
   };
 
   const yearLabel = selectedYear === 'all' ? '전체 기간' : `${selectedYear}년`;
 
-  const emptyMessage =
-    segment === 'reading'
+  const emptyMessage = onlyShortStories
+    ? `${yearLabel}에 단편소설 모음집이 없어요`
+    : segment === 'reading'
       ? `${yearLabel}에 읽는 중인 책이 없어요`
       : segment === 'completed'
         ? `${yearLabel}에 완독한 책이 없어요`
@@ -202,6 +210,21 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) =
           {sortBy === 'latest' ? '최신순' : '별점순'}
         </button>
 
+        {hasShortStories && (
+          <button
+            type="button"
+            onClick={() => setOnlyShortStories((v) => !v)}
+            aria-pressed={onlyShortStories}
+            className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border text-xs font-semibold transition active:scale-95 ${
+              onlyShortStories
+                ? 'bg-amber-600 border-amber-600 text-white'
+                : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300'
+            }`}
+          >
+            단편집만
+          </button>
+        )}
+
         <select
           value={genreFilter}
           onChange={(e) => setGenreFilter(e.target.value)}
@@ -243,13 +266,18 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) =
               onClick={() => onSelectBook(book.id)}
               className="group text-left flex flex-col active:scale-[0.97] transition min-w-0"
             >
-              <div className="w-full aspect-[2/3] rounded-lg overflow-hidden shadow-sm border border-zinc-200/70 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-800">
+              <div className="relative w-full aspect-[2/3] rounded-lg overflow-hidden shadow-sm border border-zinc-200/70 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-800">
                 <BookCover
                   coverUrl={book.coverUrl}
                   title={book.title}
                   type={book.type}
                   className="!w-full !h-full !rounded-none !border-0 !shadow-none"
                 />
+                {isShortStoryBook(book) && (
+                  <span className="absolute top-1 left-1 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/95 text-white shadow-sm leading-none">
+                    단편집
+                  </span>
+                )}
               </div>
 
               <h3 className="mt-1.5 text-[13px] font-bold text-zinc-900 dark:text-zinc-100 truncate leading-tight">

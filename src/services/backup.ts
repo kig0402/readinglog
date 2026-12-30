@@ -1,4 +1,5 @@
 import { ReadingAiLog, ReadingBackupPayload, ReadingBook, ReadingSettings } from '../types/reading';
+import { normalizeBook } from '../utils/readingUtils';
 
 export function exportReadingBackup(
   books: ReadingBook[],
@@ -75,9 +76,9 @@ export function parseBackupJson(rawText: string): ReadingBackupPayload {
     throw new Error('도서 기록(books) 목록을 찾을 수 없는 백업 파일입니다.');
   }
 
-  const books: ReadingBook[] = obj.books.filter(
-    (b): b is ReadingBook => Boolean(b && typeof b === 'object' && b.id && b.title)
-  );
+  const books: ReadingBook[] = obj.books
+    .filter((b): b is ReadingBook => Boolean(b && typeof b === 'object' && b.id && b.title))
+    .map((b) => normalizeBook(b));
   const aiLogs: ReadingAiLog[] = Array.isArray(obj.aiLogs)
     ? obj.aiLogs.filter(
         (l): l is ReadingAiLog => Boolean(l && typeof l === 'object' && l.id && l.bookId)

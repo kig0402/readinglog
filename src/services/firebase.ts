@@ -24,6 +24,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { ReadingAiLog, ReadingBook, ReadingSettings } from '../types/reading';
+import { normalizeBook } from '../utils/readingUtils';
 
 // 기존 하루todo와 동일한 Firebase 프로젝트 연동 (haru_users/{uid}/reading_* 완전 분리)
 const FIREBASE_CONFIG = {
@@ -106,7 +107,8 @@ export function subscribeReadingBooks(
       snapshot.forEach((docSnap) => {
         const data = docSnap.data() as ReadingBook | undefined;
         if (data && data.id) {
-          list.push(data);
+          // 새 필드(isShortStoryCollection·shortStories)가 없는 기존 문서도 안전하게 정규화
+          list.push(normalizeBook(data));
         }
       });
       onData(list, snapshot.metadata.hasPendingWrites);

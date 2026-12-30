@@ -163,10 +163,16 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({ book, subTab, onUpdate
     });
   };
 
-  const handleDeleteEpisode = (epId: string) => {
+  const handleDeleteEpisode = (ep: EpisodeNote) => {
+    const label = ep.title.trim() || (ep.episodeNumber ? `${ep.episodeNumber}화` : '이 항목');
+    const ok = window.confirm(
+      `「${label}」을(를) 삭제할까요?\n작성한 핵심 내용과 메모도 함께 삭제됩니다.`
+    );
+    if (!ok) return;
     onUpdateBook({
-      episodes: sortedEpisodes.filter((ep) => ep.id !== epId),
+      episodes: sortedEpisodes.filter((item) => item.id !== ep.id),
     });
+    if (openEpId === ep.id) setOpenEpId(null);
   };
 
   if (subTab === 'notes') {
@@ -395,11 +401,12 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({ book, subTab, onUpdate
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          if (!window.confirm(`「${ch.name}」 항목을 삭제할까요?`)) return;
                           onUpdateBook({
                             characters: book.characters.filter((x) => x.id !== ch.id),
-                          })
-                        }
+                          });
+                        }}
                         className="p-1.5 text-zinc-400 hover:text-rose-500"
                         aria-label="삭제"
                       >
@@ -542,11 +549,12 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({ book, subTab, onUpdate
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            if (!window.confirm('이 장면 메모를 삭제할까요?')) return;
                             onUpdateBook({
                               events: book.events.filter((x) => x.id !== ev.id),
-                            })
-                          }
+                            });
+                          }}
                           className="p-1.5 text-zinc-400 hover:text-rose-500"
                           aria-label="삭제"
                         >
@@ -760,7 +768,7 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({ book, subTab, onUpdate
                           <div className="flex justify-end">
                             <button
                               type="button"
-                              onClick={() => handleDeleteEpisode(ep.id)}
+                              onClick={() => handleDeleteEpisode(ep)}
                               className="text-[11px] font-semibold text-rose-500 flex items-center gap-1"
                             >
                               <Trash2 className="w-3 h-3" />

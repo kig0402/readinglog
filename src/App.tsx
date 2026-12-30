@@ -4,9 +4,6 @@ import {
   BookOpen,
   CalendarDays,
   Clapperboard,
-  Cloud,
-  CloudOff,
-  Loader2,
   Search,
   Settings,
 } from 'lucide-react';
@@ -459,25 +456,6 @@ export default function App() {
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={openSettings}
-                  className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1 border transition whitespace-nowrap shrink-0 ${
-                    store.user
-                      ? 'bg-zinc-100 dark:bg-zinc-800/90 border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200'
-                      : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400'
-                  }`}
-                >
-                  {store.syncStatus === 'syncing' ? (
-                    <Loader2 className="w-3 h-3 animate-spin shrink-0" />
-                  ) : store.user ? (
-                    <Cloud className="w-3 h-3 shrink-0" />
-                  ) : (
-                    <CloudOff className="w-3 h-3 shrink-0" />
-                  )}
-                  <span className="whitespace-nowrap">{store.user ? '동기화' : '로컬'}</span>
-                </button>
-
                 <button
                   type="button"
                   onClick={openSearch}

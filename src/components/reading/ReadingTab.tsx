@@ -1,7 +1,12 @@
 import React from 'react';
 import { BookOpen, Calendar, ChevronRight, Plus, RotateCcw, Sparkles } from 'lucide-react';
 import { ReadingAiLog, ReadingBook } from '../../types/reading';
-import { diffDaysInclusive, formatKoreanDate } from '../../utils/readingUtils';
+import {
+  diffDaysInclusive,
+  formatKoreanDate,
+  getSortedShortStories,
+  isShortStoryBook,
+} from '../../utils/readingUtils';
 import { BookCover } from '../common/BookCover';
 
 interface ReadingTabProps {
@@ -70,9 +75,11 @@ export const ReadingTab: React.FC<ReadingTabProps> = ({
             const days = diffDaysInclusive(book.startDate);
             const logCount = aiLogs.filter((l) => l.bookId === book.id).length;
             const noteHint =
-              book.type === 'literature'
-                ? `인물 ${book.characters.length} · 사건 ${book.events.length} · 밑줄 ${book.quotes.length}`
-                : `챕터 ${book.chapters.filter((c) => c.summary.trim() || c.thoughts.trim()).length}/${book.chapters.length} · 밑줄 ${book.quotes.length}`;
+              isShortStoryBook(book)
+                ? `수록 단편 ${getSortedShortStories(book).length}편 · 밑줄 ${book.quotes.length}`
+                : book.type === 'literature'
+                  ? `인물 ${book.characters.length} · 사건 ${book.events.length} · 밑줄 ${book.quotes.length}`
+                  : `챕터 ${book.chapters.filter((c) => c.summary.trim() || c.thoughts.trim()).length}/${book.chapters.length} · 밑줄 ${book.quotes.length}`;
 
             return (
               <button
@@ -98,7 +105,11 @@ export const ReadingTab: React.FC<ReadingTabProps> = ({
                             : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
                         }`}
                       >
-                        {book.type === 'literature' ? '문학' : '비문학'}
+                        {book.type === 'literature'
+                          ? isShortStoryBook(book)
+                            ? '문학 · 단편집'
+                            : '문학'
+                          : '비문학'}
                       </span>
                       {book.genre && (
                         <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">

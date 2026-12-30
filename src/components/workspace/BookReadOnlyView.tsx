@@ -21,6 +21,8 @@ import {
   buildOneClickReviewText,
   diffDaysInclusive,
   formatKoreanDate,
+  getSortedShortStories,
+  isShortStoryBook,
 } from '../../utils/readingUtils';
 import { buildQuoteDraftText } from '../../utils/harusayu';
 import { BookCover } from '../common/BookCover';
@@ -45,6 +47,19 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
   onToast,
 }) => {
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
+  const shortStoryMode = isShortStoryBook(book);
+  const sortedStories = getSortedShortStories(book);
+  const [openStoryIds, setOpenStoryIds] = useState<string[]>(() =>
+    sortedStories.length > 0 ? [sortedStories[0].id] : []
+  );
+
+  const toggleStory = (id: string) => {
+    setOpenStoryIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+  const allStoriesOpen =
+    sortedStories.length > 0 && sortedStories.every((s) => openStoryIds.includes(s.id));
 
   const handleCopyReview = async () => {
     const formatted = buildOneClickReviewText(book, bookAiLogs);
@@ -70,12 +85,16 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
   );
   const sortedAiLogs = bookAiLogs.slice().sort((a, b) => b.createdAt - a.createdAt);
 
+  const hasStoryNotes = sortedStories.some(
+    (s) => s.title.trim() || s.characters.trim() || s.plot.trim() || s.memo.trim()
+  );
   const hasAnyNotes =
     (book.type === 'literature'
       ? book.characters.length > 0 ||
         book.events.length > 0 ||
         Boolean(book.fullPlot.trim()) ||
-        Boolean(book.review.trim())
+        Boolean(book.review.trim()) ||
+        (shortStoryMode && hasStoryNotes)
       : filledChapters.length > 0 || Boolean(book.review.trim())) ||
     book.quotes.length > 0 ||
     sortedAiLogs.length > 0;
@@ -135,6 +154,11 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
                 {book.status === 'reading' && (
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-950/80 dark:text-sky-300">
                     독서중
+                  </span>
+                )}
+                {shortStoryMode && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 tabular-nums">
+                    단편집 · 수록 단편 {sortedStories.length}편
                   </span>
                 )}
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
@@ -213,6 +237,129 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
           </section>
         )}
 
+        {/* Short Story Collection Read-Only Records (단편별 등장인물 · 줄거리) */}
+        {shortStoryMode && (
+          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BookMarked className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                  수록 단편 ({sortedStories.length})
+                </h2>
+              </div>
+              {sortedStories.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenStoryIds(allStoriesOpen ? [] : sortedStories.map((s) => s.id))
+                  }
+                  className="text-[11px] font-semibold text-amber-700 dark:text-amber-400"
+                >
+                  {allStoriesOpen ? '모두 접기' : '모두 펼치기'}
+                </button>
+              )}
+            </div>
+
+            {sortedStories.length === 0 ? (
+              <p className="text-xs text-zinc-400 dark:text-zinc-500 py-2 text-center">
+                아직 기록된 단편이 없어요. 상단 [편집]에서 단편을 추가해 보세요.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {sortedStories.map((story, idx) => {
+                  const isOpen = openStoryIds.includes(story.id);
+                  const hasAnyBody = Boolean(
+                    story.characters.trim() || story.plot.trim() || story.memo.trim()
+                  );
+                  return (
+                    <div
+                      key={story.id}
+                      className={`rounded-xl border overflow-hidden ${
+                        isOpen
+                          ? 'bg-zinc-50/90 dark:bg-zinc-950/70 border-zinc-300 dark:border-zinc-700'
+                          : 'bg-zinc-50/70 dark:bg-zinc-950/50 border-zinc-200/60 dark:border-zinc-800'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleStory(story.id)}
+                        aria-expanded={isOpen}
+                        className="w-full p-3 text-left flex items-start gap-2.5"
+                      >
+                        <span
+                          className={`shrink-0 w-7 h-7 rounded-xl text-[11px] font-extrabold flex items-center justify-center tabular-nums ${
+                            isOpen
+                              ? 'bg-amber-500 text-white'
+                              : 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-snug break-keep">
+                            {story.title.trim() || '제목 없는 단편'}
+                          </h3>
+                          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-0.5 truncate">
+                            {[story.characters.trim() ? '등장인물' : '', story.plot.trim() ? '줄거리' : '', story.memo.trim() ? '메모' : '']
+                              .filter(Boolean)
+                              .join(' · ') || '내용 없음'}
+                          </p>
+                        </div>
+                        {isOpen ? (
+                          <ChevronUp className="w-4 h-4 text-zinc-400 shrink-0 mt-1" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0 mt-1" />
+                        )}
+                      </button>
+                      {isOpen && (
+                        <div className="px-3 pb-3 pt-2.5 space-y-2.5 border-t border-zinc-200/60 dark:border-zinc-800">
+                          {story.characters.trim() && (
+                            <div>
+                              <div className="flex items-center gap-1 text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
+                                <Users className="w-3 h-3" />
+                                등장인물
+                              </div>
+                              <p className="mt-1 text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                                {story.characters.trim()}
+                              </p>
+                            </div>
+                          )}
+                          {story.plot.trim() && (
+                            <div>
+                              <div className="flex items-center gap-1 text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
+                                <BookText className="w-3 h-3" />
+                                줄거리
+                              </div>
+                              <p className="mt-1 text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                                {story.plot.trim()}
+                              </p>
+                            </div>
+                          )}
+                          {story.memo.trim() && (
+                            <div>
+                              <div className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
+                                한줄평 · 메모
+                              </div>
+                              <p className="mt-1 text-xs text-amber-900 dark:text-amber-200 leading-relaxed whitespace-pre-wrap">
+                                💭 {story.memo.trim()}
+                              </p>
+                            </div>
+                          )}
+                          {!hasAnyBody && (
+                            <p className="text-xs text-zinc-400 dark:text-zinc-500">
+                              아직 적은 내용이 없어요.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
         {/* Literature Read-Only Records */}
         {book.type === 'literature' && (
           <>
@@ -275,7 +422,7 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
                 <div className="flex items-center gap-2">
                   <BookText className="w-4 h-4 text-zinc-900 dark:text-zinc-100" />
                   <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-                    전체 줄거리
+                    {shortStoryMode ? '작품 전체 메모' : '전체 줄거리'}
                   </h2>
                 </div>
                 <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">

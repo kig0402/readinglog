@@ -34,6 +34,16 @@ export interface QuoteNote {
   createdAt: number;
 }
 
+/** 단편소설 모음집(단편집)의 단편별 기록 — 편 제목·등장인물·줄거리·한줄 메모 */
+export interface ShortStoryNote {
+  id: string;
+  title: string;
+  characters: string; // 등장인물과 특징·관계 (자유 메모, 줄바꿈 가능)
+  plot: string; // 이 단편의 줄거리
+  memo: string; // 한줄평 · 메모 (선택)
+  order: number;
+}
+
 export interface ReadingBook {
   id: string;
   type: BookType;
@@ -62,6 +72,11 @@ export interface ReadingBook {
   characters: CharacterNote[];
   events: EventLog[];
   fullPlot: string;
+
+  // Literature sub-format: 단편소설 모음집 (optional for backward compatibility with existing docs)
+  // type은 계속 'literature'로 두어 기존 통계·필터·템플릿 분기에 그대로 포함된다.
+  isShortStoryCollection?: boolean;
+  shortStories?: ShortStoryNote[];
 
   // Non-fiction template fields
   chapters: ChapterNote[];

@@ -19,7 +19,7 @@ import {
   upsertAiLogCloud,
   upsertBookCloud,
 } from '../services/firebase';
-import { todayDateKey } from '../utils/readingUtils';
+import { normalizeBook, todayDateKey } from '../utils/readingUtils';
 
 const LS_BOOKS = 'readinglog_books_v1';
 const LS_AI_LOGS = 'readinglog_ai_logs_v1';
@@ -46,7 +46,9 @@ function writeLocal<T>(key: string, value: T): void {
 export type SyncStatus = 'offline' | 'syncing' | 'synced' | 'error';
 
 export function useReadingStore() {
-  const [books, setBooks] = useState<ReadingBook[]>(() => readLocal<ReadingBook[]>(LS_BOOKS, []));
+  const [books, setBooks] = useState<ReadingBook[]>(() =>
+    readLocal<ReadingBook[]>(LS_BOOKS, []).map((b) => normalizeBook(b))
+  );
   const [aiLogs, setAiLogs] = useState<ReadingAiLog[]>(() =>
     readLocal<ReadingAiLog[]>(LS_AI_LOGS, [])
   );
@@ -372,12 +374,13 @@ export function useReadingStore() {
     async (payload: ReadingBackupPayload, mode: 'merge' | 'replace') => {
       let nextBooks: ReadingBook[];
       let nextLogs: ReadingAiLog[];
+      const normalizedPayloadBooks = payload.books.map((b) => normalizeBook(b));
       if (mode === 'replace') {
-        nextBooks = payload.books;
+        nextBooks = normalizedPayloadBooks;
         nextLogs = payload.aiLogs;
       } else {
         const bMap = new Map(booksRef.current.map((b) => [b.id, b]));
-        payload.books.forEach((b) => bMap.set(b.id, b));
+        normalizedPayloadBooks.forEach((b) => bMap.set(b.id, b));
         nextBooks = Array.from(bMap.values());
 
         const lMap = new Map(aiLogsRef.current.map((l) => [l.id, l]));

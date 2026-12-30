@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { ReadingAiLog, ReadingBook } from '../../types/reading';
-import { getBookActivityEndDate, matchesFullTextSearch } from '../../utils/readingUtils';
+import {
+  findShortStoryMatch,
+  getBookActivityEndDate,
+  matchesFullTextSearch,
+} from '../../utils/readingUtils';
 import { BookCover } from './BookCover';
 import { StarRatingRow } from './StarRating';
 
@@ -110,7 +114,7 @@ export const SearchSheet: React.FC<SearchSheetProps> = ({
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="제목·작가·메모·인용구·AI 기록 검색"
+                  placeholder="제목·작가·메모·단편·인용구·AI 기록 검색"
                   className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-200"
                 />
                 {query && (
@@ -156,7 +160,7 @@ export const SearchSheet: React.FC<SearchSheetProps> = ({
                 <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
                   제목·작가·메모·인용구부터
                   <br />
-                  AI 독서 토론 기록까지 찾아줘요.
+                  단편별 등장인물·줄거리, AI 독서 토론 기록까지 찾아줘요.
                 </p>
               </div>
             ) : results.length === 0 ? (
@@ -172,6 +176,7 @@ export const SearchSheet: React.FC<SearchSheetProps> = ({
               <div className="space-y-1.5">
                 {results.map((book) => {
                   const badge = STATUS_BADGE[book.status];
+                  const storyMatch = findShortStoryMatch(book, trimmedQuery);
                   return (
                     <button
                       key={book.id}
@@ -201,6 +206,11 @@ export const SearchSheet: React.FC<SearchSheetProps> = ({
                           {book.author || '저자 미상'}
                           {book.genre ? ` · ${book.genre}` : ''}
                         </p>
+                        {storyMatch && (
+                          <p className="mt-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400 truncate">
+                            단편 「{storyMatch.title.trim() || '제목 없는 단편'}」 일치
+                          </p>
+                        )}
                       </div>
                     </button>
                   );

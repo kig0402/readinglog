@@ -1,4 +1,75 @@
-import { ReadingAiLog, ReadingBook } from '../types/reading';
+import { ReadingAiLog, ReadingBook, ShortStoryNote } from '../types/reading';
+
+/**
+ * 단편소설 모음집 데이터 정규화 — 기존 도서(Firestore 문서·localStorage·백업)에
+ * isShortStoryCollection / shortStories 필드가 없어도 undefined/빈 배열 문제 없이 동작하게 한다.
+ */
+export function normalizeShortStories(raw: unknown): ShortStoryNote[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Partial<ShortStoryNote> => Boolean(item && typeof item === 'object'))
+    .map((item, idx) => ({
+      id: typeof item.id === 'string' && item.id ? item.id : `story_${idx + 1}`,
+      title: typeof item.title === 'string' ? item.title : '',
+      characters: typeof item.characters === 'string' ? item.characters : '',
+      plot: typeof item.plot === 'string' ? item.plot : '',
+      memo: typeof item.memo === 'string' ? item.memo : '',
+      order: typeof item.order === 'number' && Number.isFinite(item.order) ? item.order : idx,
+    }));
+}
+
+export function normalizeBook(raw: ReadingBook): ReadingBook {
+  return {
+    ...raw,
+    characters: Array.isArray(raw.characters) ? raw.characters : [],
+    events: Array.isArray(raw.events) ? raw.events : [],
+    chapters: Array.isArray(raw.chapters) ? raw.chapters : [],
+    quotes: Array.isArray(raw.quotes) ? raw.quotes : [],
+    fullPlot: typeof raw.fullPlot === 'string' ? raw.fullPlot : '',
+    review: typeof raw.review === 'string' ? raw.review : '',
+    isShortStoryCollection: Boolean(raw.isShortStoryCollection),
+    shortStories: normalizeShortStories(raw.shortStories),
+  };
+}
+
+/** 문학 템플릿 중 '단편소설 모음집' 옵션이 켜진 책인지 */
+export function isShortStoryBook(book: ReadingBook): boolean {
+  return book.type === 'literature' && Boolean(book.isShortStoryCollection);
+}
+
+/** 단편을 order 순서대로 정렬해 반환 (원본 배열은 건드리지 않음) */
+export function getSortedShortStories(book: ReadingBook): ShortStoryNote[] {
+  const list = Array.isArray(book.shortStories) ? book.shortStories : [];
+  return list
+    .map((story, idx) => ({ story, idx }))
+    .sort((a, b) => {
+      const ao = Number.isFinite(a.story.order) ? a.story.order : a.idx;
+      const bo = Number.isFinite(b.story.order) ? b.story.order : b.idx;
+      if (ao !== bo) return ao - bo;
+      return a.idx - b.idx;
+    })
+    .map(({ story }) => story);
+}
+
+/** 검색어와 맞는 단편 한 편을 찾아 검색 결과 힌트로 보여 준다 */
+export function findShortStoryMatch(book: ReadingBook, rawQuery: string): ShortStoryNote | null {
+  if (!isShortStoryBook(book)) return null;
+  const tokens = rawQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return null;
+  const stories = getSortedShortStories(book);
+  const storyText = (s: ShortStoryNote) =>
+    [s.title, s.characters, s.plot, s.memo || ''].join('\n').toLowerCase();
+  const allMatch = stories.find((s) => {
+    const text = storyText(s);
+    return tokens.every((t) => text.includes(t));
+  });
+  if (allMatch) return allMatch;
+  const anyMatch = stories.find((s) => {
+    const text = storyText(s);
+    return tokens.some((t) => text.includes(t));
+  });
+  return anyMatch || null;
+}
 
 export function todayDateKey(): string {
   const d = new Date();
@@ -75,7 +146,28 @@ export function buildOneClickReviewText(book: ReadingBook, bookAiLogs: ReadingAi
   }
 
   if (book.type === 'literature') {
-    if (book.fullPlot.trim()) {
+    if (isShortStoryBook(book)) {
+      const stories = getSortedShortStories(book);
+      if (stories.length > 0) {
+        parts.push(
+          `\n[수록 단편 ${stories.length}편]\n` +
+            stories
+              .map((s, idx) => {
+                const lines = [`${idx + 1}. 「${s.title.trim() || '제목 없는 단편'}」`];
+                if (s.characters.trim()) {
+                  lines.push(`   등장인물: ${s.characters.trim().split('\n').map((l) => l.trim()).filter(Boolean).join(' / ')}`);
+                }
+                if (s.plot.trim()) lines.push(`   줄거리: ${s.plot.trim()}`);
+                if (s.memo.trim()) lines.push(`   메모: ${s.memo.trim()}`);
+                return lines.join('\n');
+              })
+              .join('\n')
+        );
+      }
+      if (book.fullPlot.trim()) {
+        parts.push(`\n[작품 전체 메모]\n${book.fullPlot.trim()}`);
+      }
+    } else if (book.fullPlot.trim()) {
       parts.push(`\n[전체 줄거리]\n${book.fullPlot.trim()}`);
     }
     if (book.review.trim()) {
@@ -147,6 +239,7 @@ export function matchesFullTextSearch(
     book.droppedReason,
     ...book.characters.flatMap((c) => [c.name, c.role]),
     ...book.events.flatMap((e) => [e.location, e.summary]),
+    ...(book.shortStories || []).flatMap((s) => [s.title, s.characters, s.plot, s.memo || '']),
     ...book.chapters.flatMap((ch) => [ch.title, ch.summary, ch.thoughts]),
     ...book.quotes.flatMap((qt) => [qt.text, qt.page, qt.memo || '']),
     ...bookAiLogs.flatMap((log) => [

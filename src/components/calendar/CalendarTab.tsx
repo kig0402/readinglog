@@ -8,15 +8,21 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { ReadingBook } from '../../types/reading';
+import { MediaType, ReadingBook } from '../../types/reading';
 import {
+  MEDIA_TYPES,
   diffDaysInclusive,
   formatDateKey,
   formatKoreanDate,
   getBookActivityEndDate,
+  getMediaActionLabels,
+  getMediaLabel,
+  getMediaType,
+  getStatusLabel,
   todayDateKey,
 } from '../../utils/readingUtils';
 import { BookCover } from '../common/BookCover';
+import { MediaBadge, MediaIcon } from '../common/MediaBadge';
 import { StarRatingBadge } from '../common/StarRating';
 import { useBackLayer } from '../../hooks/useBackNavigation';
 
@@ -26,7 +32,7 @@ interface CalendarTabProps {
   jumpToTodaySignal?: number;
 }
 
-type StatusFilter = 'all' | 'completed' | 'reading' | 'dropped';
+type StatusFilter = 'all' | 'completed' | 'in_progress' | 'dropped';
 type ViewMode = 'calendar' | 'list';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -165,7 +171,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
     const q = titleQuery.trim().toLowerCase();
     return books.filter((b) => {
       if (statusFilter === 'completed' && b.status !== 'completed') return false;
-      if (statusFilter === 'reading' && b.status !== 'reading') return false;
+      if (statusFilter === 'in_progress' && b.status !== 'in_progress') return false;
       if (statusFilter === 'dropped' && b.status !== 'dropped') return false;
       if (genreFilter !== 'all' && b.genre !== genreFilter) return false;
       if (authorFilter !== 'all' && b.author !== authorFilter) return false;
@@ -175,6 +181,55 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
       return true;
     });
   }, [books, statusFilter, genreFilter, authorFilter, titleQuery]);
+
+  // Monthly & Annual statistics (overall + per-media completed & dropped counts)
+  const { monthlyStats, annualStats } = useMemo(() => {
+    const makeEmpty = () => ({
+      totalCompleted: 0,
+      totalDropped: 0,
+      byMedia: {
+        book: { completed: 0, dropped: 0 },
+        movie: { completed: 0, dropped: 0 },
+        drama: { completed: 0, dropped: 0 },
+        other: { completed: 0, dropped: 0 },
+      } as Record<MediaType, { completed: number; dropped: number }>,
+    });
+
+    const mStats = makeEmpty();
+    const yStats = makeEmpty();
+    const yearPrefix = `${year}-`;
+    const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+
+    for (const b of books) {
+      if (b.status !== 'completed' && b.status !== 'dropped') continue;
+      const dateStr =
+        b.status === 'completed'
+          ? b.endDate || b.startDate
+          : b.droppedDate || b.startDate;
+      if (!dateStr) continue;
+      const mt = getMediaType(b);
+      if (dateStr.startsWith(yearPrefix)) {
+        if (b.status === 'completed') {
+          yStats.totalCompleted += 1;
+          yStats.byMedia[mt].completed += 1;
+        } else {
+          yStats.totalDropped += 1;
+          yStats.byMedia[mt].dropped += 1;
+        }
+      }
+      if (dateStr.startsWith(monthPrefix)) {
+        if (b.status === 'completed') {
+          mStats.totalCompleted += 1;
+          mStats.byMedia[mt].completed += 1;
+        } else {
+          mStats.totalDropped += 1;
+          mStats.byMedia[mt].dropped += 1;
+        }
+      }
+    }
+
+    return { monthlyStats: mStats, annualStats: yStats };
+  }, [books, year, month]);
 
   // 3 panels: prev, current, next month
   const prevYM = useMemo(() => shiftMonth(year, month, -1), [year, month]);
@@ -449,6 +504,8 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
     year === now.getFullYear() && month === now.getMonth();
 
   const renderBookRecordCard = (book: ReadingBook) => {
+    const mediaType = getMediaType(book);
+    const labels = getMediaActionLabels(mediaType);
     const isCompleted = book.status === 'completed';
     const isDropped = book.status === 'dropped';
     const completedDays = isCompleted ? diffDaysInclusive(book.startDate, book.endDate) : null;
@@ -460,23 +517,31 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
         onClick={() => onSelectBook(book.id)}
         className="w-full text-left p-3 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center gap-3 active:scale-[0.99] transition"
       >
-        <BookCover coverUrl={book.coverUrl} title={book.title} type={book.type} size="xs" />
+        <BookCover
+          coverUrl={book.coverUrl}
+          title={book.title}
+          type={book.type}
+          mediaType={mediaType}
+          size="xs"
+        />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 flex-wrap">
+            <MediaBadge mediaType={mediaType} />
             {isCompleted && (
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
-                완독 · {completedDays}일 만에 완독
+                {labels.completeVerb} · {completedDays}일
               </span>
             )}
             {isDropped && (
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
-                중도포기{book.droppedPoint ? ` (${book.droppedPoint})` : ''}
+                {getStatusLabel('dropped', mediaType)}
+                {book.droppedPoint ? ` (${book.droppedPoint})` : ''}
               </span>
             )}
-            {book.status === 'reading' && (
+            {book.status === 'in_progress' && (
               <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
                 <span className={`w-2 h-2 rounded-full ${getBookBarStyle(book).dot}`} />
-                독서중 · D+{diffDaysInclusive(book.startDate)}
+                {getStatusLabel('in_progress', mediaType)} · D+{diffDaysInclusive(book.startDate)}
               </span>
             )}
             <StarRatingBadge rating={book.rating} />
@@ -485,7 +550,10 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
             {book.title}
           </h4>
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-            {book.author || '저자 미상'} · {book.genre} · {formatKoreanDate(book.startDate)} ~{' '}
+            {book.author || (mediaType === 'book' ? '저자 미상' : '')}
+            {book.author && book.genre ? ' · ' : ''}
+            {book.genre ? `${book.genre} · ` : ''}
+            {formatKoreanDate(book.startDate)} ~{' '}
             {isCompleted
               ? formatKoreanDate(book.endDate)
               : isDropped
@@ -552,9 +620,9 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
         {(
           [
             ['all', '전체 상태'],
-            ['completed', '완독'],
-            ['reading', '읽는중'],
-            ['dropped', '중도포기'],
+            ['completed', '완료'],
+            ['in_progress', '진행중'],
+            ['dropped', '중도하차'],
           ] as const
         ).map(([val, label]) => (
           <button
@@ -565,7 +633,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
               statusFilter === val
                 ? val === 'completed'
                   ? 'bg-emerald-600 text-white'
-                  : val === 'reading'
+                  : val === 'in_progress'
                     ? 'bg-sky-600 text-white'
                     : val === 'dropped'
                       ? 'bg-amber-600 text-white'
@@ -812,8 +880,12 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
                                     }}
                                   >
                                     {showTitle && (
-                                      <span className="text-[9px] font-bold leading-none truncate px-1 tracking-tight">
-                                        {seg.book.title}
+                                      <span className="inline-flex items-center gap-0.5 text-[9px] font-bold leading-none truncate px-1 tracking-tight min-w-0">
+                                        <MediaIcon
+                                          mediaType={getMediaType(seg.book)}
+                                          className="w-2.5 h-2.5 shrink-0 opacity-90"
+                                        />
+                                        <span className="truncate">{seg.book.title}</span>
                                       </span>
                                     )}
                                   </div>
@@ -839,10 +911,10 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
             {/* Legend */}
             <div className="mt-3 pt-2.5 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-center flex-wrap gap-x-3.5 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
               <span className="flex items-center gap-1.5">
-                <span className="w-4 h-2 rounded-sm bg-emerald-600" /> 완독
+                <span className="w-4 h-2 rounded-sm bg-emerald-600" /> 완료
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="w-4 h-2 rounded-sm bg-amber-600" /> 중도포기
+                <span className="w-4 h-2 rounded-sm bg-amber-600" /> 중도하차
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="inline-flex gap-0.5">
@@ -850,19 +922,107 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
                   <span className="w-2.5 h-2 rounded-sm bg-violet-500" />
                   <span className="w-2.5 h-2 rounded-sm bg-rose-500" />
                 </span>
-                독서중 (책별 색상·제목)
+                진행중 (작품별 색상)
               </span>
             </div>
           </div>
 
+          {/* Monthly & Annual Statistics Card */}
+          <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-3.5 shadow-sm space-y-3">
+            {/* 월간 통계 */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-extrabold text-zinc-900 dark:text-zinc-100">
+                  월간 통계 · {year}년 {month + 1}월
+                </h4>
+                <div className="flex items-center gap-2 text-[11px] font-bold tabular-nums">
+                  <span className="text-emerald-600 dark:text-emerald-400">
+                    완료 {monthlyStats.totalCompleted}
+                  </span>
+                  <span className="text-zinc-300 dark:text-zinc-700">·</span>
+                  <span className="text-amber-600 dark:text-amber-400">
+                    하차 {monthlyStats.totalDropped}
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {MEDIA_TYPES.map((mt) => {
+                  const s = monthlyStats.byMedia[mt];
+                  return (
+                    <div
+                      key={`m-${mt}`}
+                      className="rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/70 dark:border-zinc-800 px-2 py-2 text-center"
+                    >
+                      <div className="flex items-center justify-center gap-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-400">
+                        <MediaIcon mediaType={mt} className="w-3 h-3" />
+                        <span>{getMediaLabel(mt)}</span>
+                      </div>
+                      <div className="mt-1 text-[11px] font-extrabold tabular-nums">
+                        <span className="text-emerald-600 dark:text-emerald-400">
+                          {s.completed}
+                        </span>
+                        <span className="text-zinc-300 dark:text-zinc-700 mx-0.5">/</span>
+                        <span className="text-amber-600 dark:text-amber-400">{s.dropped}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 연간 통계 */}
+            <div className="pt-2.5 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-extrabold text-zinc-900 dark:text-zinc-100">
+                  연간 통계 · {year}년
+                </h4>
+                <div className="flex items-center gap-2 text-[11px] font-bold tabular-nums">
+                  <span className="text-emerald-600 dark:text-emerald-400">
+                    완료 {annualStats.totalCompleted}
+                  </span>
+                  <span className="text-zinc-300 dark:text-zinc-700">·</span>
+                  <span className="text-amber-600 dark:text-amber-400">
+                    하차 {annualStats.totalDropped}
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {MEDIA_TYPES.map((mt) => {
+                  const s = annualStats.byMedia[mt];
+                  return (
+                    <div
+                      key={`y-${mt}`}
+                      className="rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/70 dark:border-zinc-800 px-2 py-2 text-center"
+                    >
+                      <div className="flex items-center justify-center gap-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-400">
+                        <MediaIcon mediaType={mt} className="w-3 h-3" />
+                        <span>{getMediaLabel(mt)}</span>
+                      </div>
+                      <div className="mt-1 text-[11px] font-extrabold tabular-nums">
+                        <span className="text-emerald-600 dark:text-emerald-400">
+                          {s.completed}
+                        </span>
+                        <span className="text-zinc-300 dark:text-zinc-700 mx-0.5">/</span>
+                        <span className="text-amber-600 dark:text-amber-400">{s.dropped}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-[10px] text-right text-zinc-400 dark:text-zinc-500">
+                표기: 완료 / 하차
+              </p>
+            </div>
+          </section>
+
           {/* Selected Date Details */}
           <div className="space-y-2">
             <h4 className="text-xs font-bold text-zinc-600 dark:text-zinc-400 px-1">
-              {formatKoreanDate(selectedDate)} 독서 기록 ({selectedDayBooks.length}권)
+              {formatKoreanDate(selectedDate)} 감상 기록 ({selectedDayBooks.length}건)
             </h4>
             {selectedDayBooks.length === 0 ? (
               <div className="p-5 rounded-2xl bg-white/70 dark:bg-zinc-900/60 border border-dashed border-zinc-200 dark:border-zinc-800 text-center text-xs text-zinc-400 dark:text-zinc-500">
-                이 날짜에 해당하는 독서 기록이 없습니다.
+                이 날짜에 해당하는 감상 기록이 없습니다.
               </div>
             ) : (
               selectedDayBooks.map(renderBookRecordCard)
@@ -874,12 +1034,12 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
         <div className="space-y-2.5">
           <div className="flex items-center justify-between px-1">
             <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-              날짜순 독서 기록 {sortedListBooks.length}권
+              날짜순 감상 기록 {sortedListBooks.length}건
             </span>
           </div>
           {sortedListBooks.length === 0 ? (
             <div className="p-8 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center text-xs text-zinc-400">
-              조건에 맞는 독서 기록이 없습니다.
+              조건에 맞는 감상 기록이 없습니다.
             </div>
           ) : (
             sortedListBooks.map(renderBookRecordCard)

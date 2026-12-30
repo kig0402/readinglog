@@ -4,9 +4,12 @@ import { ReadingAiLog, ReadingBook } from '../../types/reading';
 import {
   findShortStoryMatch,
   getBookActivityEndDate,
+  getMediaType,
+  getStatusLabel,
   matchesFullTextSearch,
 } from '../../utils/readingUtils';
 import { BookCover } from './BookCover';
+import { MediaBadge } from './MediaBadge';
 import { StarRatingRow } from './StarRating';
 
 interface SearchSheetProps {
@@ -17,19 +20,10 @@ interface SearchSheetProps {
   onSelectBook: (book: ReadingBook) => void;
 }
 
-const STATUS_BADGE: Record<ReadingBook['status'], { label: string; className: string }> = {
-  reading: {
-    label: '읽는중',
-    className: 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300',
-  },
-  completed: {
-    label: '완독',
-    className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300',
-  },
-  dropped: {
-    label: '중도포기',
-    className: 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300',
-  },
+const STATUS_BADGE_STYLE: Record<ReadingBook['status'], string> = {
+  in_progress: 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300',
+  completed: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300',
+  dropped: 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300',
 };
 
 export const SearchSheet: React.FC<SearchSheetProps> = ({
@@ -97,7 +91,7 @@ export const SearchSheet: React.FC<SearchSheetProps> = ({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="책 검색"
+      aria-label="작품 검색"
     >
       <div className="mx-auto w-full max-w-lg h-full px-2.5 pt-2.5 pb-2 flex flex-col pointer-events-none">
         <div
@@ -114,7 +108,7 @@ export const SearchSheet: React.FC<SearchSheetProps> = ({
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="제목·작가·메모·단편·인용구·AI 기록 검색"
+                  placeholder="제목·작가·배우·회차·메모·대사·AI 기록 검색"
                   className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-200"
                 />
                 {query && (
@@ -142,7 +136,7 @@ export const SearchSheet: React.FC<SearchSheetProps> = ({
             </div>
             {trimmedQuery && (
               <p className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 px-1">
-                검색 결과 {results.length}권
+                검색 결과 {results.length}건
               </p>
             )}
           </div>
@@ -155,12 +149,12 @@ export const SearchSheet: React.FC<SearchSheetProps> = ({
                   <Search className="w-5 h-5" />
                 </div>
                 <p className="text-sm font-bold text-zinc-700 dark:text-zinc-200">
-                  모든 책을 한 번에 검색해요
+                  모든 작품을 한 번에 검색해요
                 </p>
                 <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                  제목·작가·메모·인용구부터
+                  도서·영화·드라마·기타의 제목·출연진·회차 메모·대사부터
                   <br />
-                  단편별 등장인물·줄거리, AI 독서 토론 기록까지 찾아줘요.
+                  단편별 줄거리, AI 토론 기록까지 모두 찾아줘요.
                 </p>
               </div>
             ) : results.length === 0 ? (
@@ -175,7 +169,8 @@ export const SearchSheet: React.FC<SearchSheetProps> = ({
             ) : (
               <div className="space-y-1.5">
                 {results.map((book) => {
-                  const badge = STATUS_BADGE[book.status];
+                  const mediaType = getMediaType(book);
+                  const statusLabel = getStatusLabel(book.status, mediaType);
                   const storyMatch = findShortStoryMatch(book, trimmedQuery);
                   return (
                     <button
@@ -188,14 +183,16 @@ export const SearchSheet: React.FC<SearchSheetProps> = ({
                         coverUrl={book.coverUrl}
                         title={book.title}
                         type={book.type}
+                        mediaType={mediaType}
                         size="xs"
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
+                          <MediaBadge mediaType={mediaType} />
                           <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${badge.className}`}
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${STATUS_BADGE_STYLE[book.status]}`}
                           >
-                            {badge.label}
+                            {statusLabel}
                           </span>
                           <StarRatingRow rating={book.rating} size="xs" />
                         </div>
@@ -203,8 +200,9 @@ export const SearchSheet: React.FC<SearchSheetProps> = ({
                           {book.title}
                         </h4>
                         <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                          {book.author || '저자 미상'}
-                          {book.genre ? ` · ${book.genre}` : ''}
+                          {book.author || (mediaType === 'book' ? '저자 미상' : '')}
+                          {book.author && book.genre ? ' · ' : ''}
+                          {book.genre || ''}
                         </p>
                         {storyMatch && (
                           <p className="mt-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400 truncate">

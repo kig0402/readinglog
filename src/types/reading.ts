@@ -1,5 +1,6 @@
+export type MediaType = 'book' | 'movie' | 'drama' | 'other';
 export type BookType = 'literature' | 'nonfiction';
-export type BookStatus = 'reading' | 'completed' | 'dropped';
+export type BookStatus = 'in_progress' | 'completed' | 'dropped';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type FontSizeMode = 'normal' | 'large' | 'xlarge';
 export type AiPersona = 'warm_partner' | 'sharp_questioner';
@@ -7,13 +8,15 @@ export type MainTab = 'reading' | 'calendar' | 'archive' | 'watcha';
 
 export interface CharacterNote {
   id: string;
-  name: string;
-  role: string;
+  name: string; // 인물명 / 배역명
+  role: string; // 특징 / 관계 / 개인 메모
+  actorName?: string; // TMDB 배우명 (수정 가능)
+  profileUrl?: string; // TMDB 배우 프로필 사진 URL
 }
 
 export interface EventLog {
   id: string;
-  location: string; // e.g., "p.45" or "3장"
+  location: string; // e.g., "p.45", "3장", "오프닝", "45분"
   summary: string;
   createdAt: number;
 }
@@ -24,6 +27,25 @@ export interface ChapterNote {
   summary: string;
   thoughts: string;
   order: number;
+}
+
+/** 드라마 회차별 / 기타 회차·주제별 핵심 내용 메모 */
+export interface EpisodeNote {
+  id: string;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  title: string;
+  airDate?: string;
+  summary: string; // 회차별 핵심 내용 · 주요 스토리 메모
+  thoughts?: string; // 개인 단상 (선택)
+  order: number;
+}
+
+export interface TmdbSeasonSummary {
+  seasonNumber: number;
+  name: string;
+  episodeCount: number;
+  airDate?: string;
 }
 
 export interface QuoteNote {
@@ -46,29 +68,41 @@ export interface ShortStoryNote {
 
 export interface ReadingBook {
   id: string;
+  /** 미디어 유형 (하위 호환: 없으면 자동으로 'book'으로 취급) */
+  mediaType?: MediaType;
   type: BookType;
   status: BookStatus;
 
-  // Book metadata (Aladin API or manual)
+  // Metadata (Book: YES24/Google Books, Movie/Drama: TMDB, Other: manual)
   title: string;
-  author: string;
-  publisher: string;
+  author: string; // 도서: 저자 / 영화: 감독 / 드라마: 연출·크리에이터 / 기타: 제작·창작자
+  publisher: string; // 도서: 출판사 / 영상·기타: 플랫폼·제작사·장소
   genre: string;
   coverUrl: string;
   isbn13: string;
   totalPages: number | null;
   rawToc: string;
 
+  // Movie / Drama / Other optional metadata
+  releaseDate?: string; // 개봉일 / 첫 방영일 (YYYY-MM-DD)
+  overview?: string; // TMDB 기본 줄거리 또는 작품 소개
+  runtimeMinutes?: number | null; // 영화 상영시간(분)
+  tmdbId?: number | null;
+  seasonCount?: number | null;
+  episodeCount?: number | null;
+  seasons?: TmdbSeasonSummary[];
+  episodes?: EpisodeNote[];
+
   // Dates & status metadata
   startDate: string; // YYYY-MM-DD
   endDate: string | null; // YYYY-MM-DD (completed)
   rating: number | null; // 0.5 ~ 5.0 (nullable, optional for dropped)
   droppedDate: string | null; // YYYY-MM-DD (dropped)
-  droppedPoint: string; // e.g., "p.142 / 3장"
+  droppedPoint: string; // e.g., "p.142 / 3장" or "시즌1 4화"
   droppedReason: string;
   resumedCount: number;
 
-  // Literature template fields
+  // Literature & Movie/Drama/Other character & event fields
   characters: CharacterNote[];
   events: EventLog[];
   fullPlot: string;
@@ -82,7 +116,7 @@ export interface ReadingBook {
   chapters: ChapterNote[];
 
   // Shared fields
-  review: string; // Literature: 나의 감상 / Non-fiction: 최종 전체 요약 & 감상
+  review: string; // Literature: 나의 감상 / Non-fiction: 최종 전체 요약 & 감상 / Media: 최종 감상
   quotes: QuoteNote[];
 
   createdAt: number;
@@ -100,7 +134,12 @@ export interface ReadingAiLog {
   id: string;
   bookId: string;
   bookTitle: string;
-  mode: 'literature_discussion' | 'nonfiction_review';
+  mode:
+    | 'literature_discussion'
+    | 'nonfiction_review'
+    | 'movie_discussion'
+    | 'drama_discussion'
+    | 'other_discussion';
   persona: AiPersona;
   spoilerFree: boolean;
   summaryTitle: string;
@@ -115,6 +154,7 @@ export interface ReadingSettings {
   fontSize: FontSizeMode;
   yes24ApiKey: string;
   geminiApiKey: string;
+  tmdbApiKey: string;
   bookSearchProxyUrl: string;
   // Legacy fields kept optional for backward compatibility with existing Firestore docs
   aladinTtbKey?: string;
@@ -149,7 +189,7 @@ export interface BookSearchItem {
 export interface ReadingBackupPayload {
   version: number;
   exportedAt: string;
-  app: 'ReadingLog';
+  app: 'ReadingLog' | 'MediaLog';
   books: ReadingBook[];
   aiLogs: ReadingAiLog[];
   settings?: Partial<ReadingSettings>;
@@ -171,11 +211,38 @@ export const DEFAULT_GENRES = [
   '실용/기타',
 ];
 
+export const DEFAULT_VIDEO_GENRES = [
+  '드라마',
+  '스릴러/범죄',
+  'SF/판타지',
+  '로맨스',
+  '코미디',
+  '액션/모험',
+  '미스터리',
+  '애니메이션',
+  '다큐멘터리',
+  '역사/전쟁',
+  '가족/힐링',
+  '공포',
+  '기타',
+];
+
+export const DEFAULT_OTHER_GENRES = [
+  '다큐멘터리',
+  '공연/뮤지컬',
+  '전시/예술',
+  '예능/교양',
+  '강연/세미나',
+  '유튜브/웹콘텐츠',
+  '기타',
+];
+
 export const DEFAULT_SETTINGS: ReadingSettings = {
   theme: 'system',
   fontSize: 'normal',
   yes24ApiKey: '',
   geminiApiKey: '',
+  tmdbApiKey: '',
   bookSearchProxyUrl: '',
   defaultPersona: 'warm_partner',
   defaultSpoilerFree: true,

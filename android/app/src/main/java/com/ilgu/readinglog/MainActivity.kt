@@ -176,13 +176,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         watchaBackButton = TextView(this).apply {
-            text = "← 독서로그"
+            text = "← 미디어로그"
             textSize = 13f
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
             isClickable = true
-            contentDescription = "독서로그로 돌아가기"
+            contentDescription = "미디어로그로 돌아가기"
             setOnClickListener { hideWatchaOverlay() }
         }
         val leftBox = LinearLayout(this).apply {

@@ -14,6 +14,7 @@ import {
   Quote,
   RotateCcw,
   Sparkles,
+  Tv,
   Users,
 } from 'lucide-react';
 import { ReadingAiLog, ReadingBook } from '../../types/reading';
@@ -21,11 +22,16 @@ import {
   buildOneClickReviewText,
   diffDaysInclusive,
   formatKoreanDate,
+  getMediaActionLabels,
+  getMediaType,
+  getSortedEpisodes,
   getSortedShortStories,
+  getStatusLabel,
   isShortStoryBook,
 } from '../../utils/readingUtils';
 import { buildQuoteDraftText } from '../../utils/harusayu';
 import { BookCover } from '../common/BookCover';
+import { MediaBadge } from '../common/MediaBadge';
 import { HarusayuSendButton } from '../common/HarusayuSendButton';
 import { StarRatingRow } from '../common/StarRating';
 
@@ -47,8 +53,15 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
   onToast,
 }) => {
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
+  const mediaType = getMediaType(book);
+  const isBook = mediaType === 'book';
+  const labels = getMediaActionLabels(mediaType);
   const shortStoryMode = isShortStoryBook(book);
   const sortedStories = getSortedShortStories(book);
+  const sortedEpisodes = getSortedEpisodes(book);
+  const filledEpisodes = sortedEpisodes.filter(
+    (ep) => ep.summary.trim() || (ep.thoughts || '').trim()
+  );
   const [openStoryIds, setOpenStoryIds] = useState<string[]>(() =>
     sortedStories.length > 0 ? [sortedStories[0].id] : []
   );
@@ -89,13 +102,20 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
     (s) => s.title.trim() || s.characters.trim() || s.plot.trim() || s.memo.trim()
   );
   const hasAnyNotes =
-    (book.type === 'literature'
-      ? book.characters.length > 0 ||
+    (isBook
+      ? book.type === 'literature'
+        ? book.characters.length > 0 ||
+          book.events.length > 0 ||
+          Boolean(book.fullPlot.trim()) ||
+          Boolean(book.review.trim()) ||
+          (shortStoryMode && hasStoryNotes)
+        : filledChapters.length > 0 || Boolean(book.review.trim())
+      : book.characters.length > 0 ||
         book.events.length > 0 ||
+        filledEpisodes.length > 0 ||
+        Boolean(book.overview?.trim()) ||
         Boolean(book.fullPlot.trim()) ||
-        Boolean(book.review.trim()) ||
-        (shortStoryMode && hasStoryNotes)
-      : filledChapters.length > 0 || Boolean(book.review.trim())) ||
+        Boolean(book.review.trim())) ||
     book.quotes.length > 0 ||
     sortedAiLogs.length > 0;
 
@@ -135,25 +155,32 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
       </header>
 
       <div className="max-w-lg mx-auto px-2.5 pt-3 space-y-3">
-        {/* Book Summary Hero (Read-Only) */}
+        {/* Summary Hero (Read-Only) */}
         <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-4 shadow-sm">
           <div className="flex items-start gap-3.5">
-            <BookCover coverUrl={book.coverUrl} title={book.title} type={book.type} size="lg" />
+            <BookCover
+              coverUrl={book.coverUrl}
+              title={book.title}
+              type={book.type}
+              mediaType={mediaType}
+              size="lg"
+            />
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
+                <MediaBadge mediaType={mediaType} />
                 {book.status === 'completed' && (
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
-                    완독
+                    {getStatusLabel('completed', mediaType)}
                   </span>
                 )}
                 {book.status === 'dropped' && (
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300">
-                    중도포기
+                    {getStatusLabel('dropped', mediaType)}
                   </span>
                 )}
-                {book.status === 'reading' && (
+                {book.status === 'in_progress' && (
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-950/80 dark:text-sky-300">
-                    독서중
+                    {getStatusLabel('in_progress', mediaType)}
                   </span>
                 )}
                 {shortStoryMode && (
@@ -161,18 +188,24 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
                     단편집 · 수록 단편 {sortedStories.length}편
                   </span>
                 )}
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
-                  {book.genre}
-                </span>
+                {book.genre && (
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
+                    {book.genre}
+                  </span>
+                )}
               </div>
 
               <h1 className="text-base font-extrabold text-zinc-900 dark:text-zinc-100 mt-1.5 leading-snug break-keep">
                 {book.title}
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                {book.author || '저자 미상'}
-                {book.publisher ? ` · ${book.publisher}` : ''}
-                {book.totalPages ? ` · ${book.totalPages}p` : ''}
+                {book.author || (isBook ? '저자 미상' : '')}
+                {book.author && book.publisher ? ' · ' : ''}
+                {book.publisher || ''}
+                {isBook && book.totalPages ? ` · ${book.totalPages}p` : ''}
+                {!isBook && book.releaseDate ? ` · ${book.releaseDate.slice(0, 4)}` : ''}
+                {mediaType === 'movie' && book.runtimeMinutes ? ` · ${book.runtimeMinutes}분` : ''}
+                {mediaType === 'drama' && book.episodeCount ? ` · ${book.episodeCount}부작` : ''}
               </p>
 
               {/* Star Rating Row */}
@@ -186,7 +219,7 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
               {/* Dates */}
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-2">
                 {book.status === 'completed'
-                  ? `${formatKoreanDate(book.startDate)} ~ ${formatKoreanDate(book.endDate)} (${completedDays}일 만에 완독)`
+                  ? `${formatKoreanDate(book.startDate)} ~ ${formatKoreanDate(book.endDate)} (${completedDays}일 만에 ${labels.completeVerb})`
                   : book.status === 'dropped'
                     ? `${formatKoreanDate(book.startDate)} ~ ${formatKoreanDate(book.droppedDate)}`
                     : `${formatKoreanDate(book.startDate)} 시작 · D+${diffDaysInclusive(book.startDate)}`}
@@ -198,7 +231,7 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
             <div className="mt-3.5 p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900 dark:text-amber-200">
                 <BookmarkX className="w-3.5 h-3.5 shrink-0" />
-                <span>중단 지점: {book.droppedPoint || '미기재'}</span>
+                <span>{labels.dropVerb} 지점: {book.droppedPoint || '미기재'}</span>
               </div>
               {book.droppedReason.trim() && (
                 <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
@@ -211,7 +244,7 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
                 className="w-full py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                다시 읽기 (독서중으로 복귀)
+                {labels.resumeAction} (감상중으로 복귀)
               </button>
             </div>
           )}
@@ -221,7 +254,7 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
         {!hasAnyNotes && (
           <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-8 text-center space-y-3">
             <p className="text-sm font-bold text-zinc-700 dark:text-zinc-200">
-              아직 작성된 독서 기록이 없어요
+              아직 작성된 감상 기록이 없어요
             </p>
             <p className="text-xs text-zinc-400 dark:text-zinc-500">
               상단 [편집] 버튼을 눌러 기록을 남겨 보세요.
@@ -360,8 +393,164 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
           </section>
         )}
 
+        {/* Non-Book Media Read-Only Records (Movie / Drama / Other) */}
+        {!isBook && (
+          <>
+            {book.overview?.trim() && (
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2">
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-zinc-500" />
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                    기본 줄거리 · 소개
+                  </h2>
+                </div>
+                <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                  {book.overview.trim()}
+                </p>
+              </section>
+            )}
+
+            {book.characters.length > 0 && (
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-zinc-900 dark:text-zinc-100" />
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                    {mediaType === 'other' ? '인물 / 핵심 키워드' : '등장인물'} ({book.characters.length})
+                  </h2>
+                </div>
+                <div className="space-y-2">
+                  {book.characters.map((ch) => (
+                    <div
+                      key={ch.id}
+                      className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/60 dark:border-zinc-800 flex items-start gap-2.5"
+                    >
+                      {mediaType !== 'other' && ch.profileUrl && (
+                        <img
+                          src={ch.profileUrl}
+                          alt={ch.actorName || ch.name}
+                          loading="lazy"
+                          className="w-9 h-9 rounded-full object-cover shrink-0 bg-zinc-200 dark:bg-zinc-800"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                          {ch.name}
+                          {ch.actorName && (
+                            <span className="ml-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                              ({ch.actorName})
+                            </span>
+                          )}
+                        </p>
+                        {ch.role && (
+                          <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5 leading-relaxed whitespace-pre-wrap">
+                            {ch.role}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {mediaType === 'movie' && book.events.length > 0 && (
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <ListChecks className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                    사건별 · 장면별 메모 ({book.events.length})
+                  </h2>
+                </div>
+                <div className="space-y-2">
+                  {book.events.map((ev, idx) => (
+                    <div
+                      key={ev.id}
+                      className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/60 dark:border-zinc-800 flex items-start gap-2.5"
+                    >
+                      <span className="shrink-0 mt-0.5 text-[11px] font-bold px-2 py-0.5 rounded-lg bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300">
+                        {ev.location || `#${idx + 1}`}
+                      </span>
+                      <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                        {ev.summary}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {(mediaType === 'drama' || mediaType === 'other') && filledEpisodes.length > 0 && (
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <Tv className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                    {mediaType === 'drama' ? '회차별 핵심 내용 메모' : '회차 / 주제별 메모'} (
+                    {filledEpisodes.length})
+                  </h2>
+                </div>
+                <div className="space-y-2.5">
+                  {filledEpisodes.map((ep, idx) => {
+                    const epBadge =
+                      ep.seasonNumber && ep.episodeNumber
+                        ? `S${ep.seasonNumber}·${ep.episodeNumber}화`
+                        : ep.episodeNumber
+                          ? `${ep.episodeNumber}화`
+                          : `#${idx + 1}`;
+                    return (
+                      <div
+                        key={ep.id}
+                        className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/60 dark:border-zinc-800 space-y-1.5"
+                      >
+                        <h3 className="text-xs font-extrabold text-violet-700 dark:text-violet-300">
+                          [{epBadge}] {ep.title}
+                        </h3>
+                        {ep.summary.trim() && (
+                          <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                            {ep.summary.trim()}
+                          </p>
+                        )}
+                        {ep.thoughts?.trim() && (
+                          <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed whitespace-pre-wrap pt-1 border-t border-zinc-200/60 dark:border-zinc-800">
+                            💭 {ep.thoughts.trim()}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {book.fullPlot.trim() && (
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2">
+                <div className="flex items-center gap-2">
+                  <BookText className="w-4 h-4 text-zinc-900 dark:text-zinc-100" />
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                    전체 줄거리 · 핵심 정리
+                  </h2>
+                </div>
+                <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                  {book.fullPlot.trim()}
+                </p>
+              </section>
+            )}
+
+            {book.review.trim() && (
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2">
+                <div className="flex items-center gap-2">
+                  <Heart className="w-4 h-4 text-rose-500" />
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">최종 감상</h2>
+                </div>
+                <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                  {book.review.trim()}
+                </p>
+              </section>
+            )}
+          </>
+        )}
+
         {/* Literature Read-Only Records */}
-        {book.type === 'literature' && (
+        {isBook && book.type === 'literature' && (
           <>
             {book.characters.length > 0 && (
               <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-2.5">
@@ -446,7 +635,7 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
         )}
 
         {/* Non-Fiction Read-Only Records */}
-        {book.type === 'nonfiction' && (
+        {isBook && book.type === 'nonfiction' && (
           <>
             {filledChapters.length > 0 && (
               <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-3.5 space-y-3">

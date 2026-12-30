@@ -200,6 +200,10 @@ export function useReadingStore() {
                 cloudSettings.geminiApiKey !== undefined
                   ? cloudSettings.geminiApiKey
                   : prev.geminiApiKey,
+              tmdbApiKey:
+                cloudSettings.tmdbApiKey !== undefined
+                  ? cloudSettings.tmdbApiKey
+                  : prev.tmdbApiKey,
               updatedAt: cloudUpdated || prev.updatedAt,
             };
           } else {
@@ -215,7 +219,9 @@ export function useReadingStore() {
     // If user already typed settings/API keys before logging in and cloud doc doesn't exist yet
     if (
       settingsRef.current.updatedAt > 0 &&
-      (settingsRef.current.yes24ApiKey || settingsRef.current.geminiApiKey)
+      (settingsRef.current.yes24ApiKey ||
+        settingsRef.current.geminiApiKey ||
+        settingsRef.current.tmdbApiKey)
     ) {
       saveReadingSettingsCloud(uid, settingsRef.current).catch(console.warn);
     }
@@ -323,7 +329,7 @@ export function useReadingStore() {
     (bookId: string) => {
       updateBook(bookId, (prev) => ({
         ...prev,
-        status: 'reading',
+        status: 'in_progress',
         resumedCount: (prev.resumedCount || 0) + 1,
       }));
     },

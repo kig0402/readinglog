@@ -12,6 +12,8 @@ import {
 import {
   BookType,
   DEFAULT_GENRES,
+  DEFAULT_OTHER_GENRES,
+  DEFAULT_VIDEO_GENRES,
   ReadingAiLog,
   ReadingBook,
   ReadingSettings,
@@ -20,15 +22,20 @@ import {
   buildOneClickReviewText,
   diffDaysInclusive,
   formatKoreanDate,
+  getMediaActionLabels,
+  getMediaType,
   getSortedShortStories,
+  getStatusLabel,
   isShortStoryBook,
   todayDateKey,
 } from '../../utils/readingUtils';
 import { BookCover } from '../common/BookCover';
+import { MediaBadge } from '../common/MediaBadge';
 import { StarRatingBadge, StarRatingInput } from '../common/StarRating';
 import { BottomSheet } from '../layout/BottomSheet';
 import { LiteratureEditor } from './LiteratureEditor';
 import { NonFictionEditor } from './NonFictionEditor';
+import { MediaEditor } from './MediaEditor';
 import { AiDiscussionPanel } from './AiDiscussionPanel';
 import { useBackLayer, useBackNav } from '../../hooks/useBackNavigation';
 
@@ -110,7 +117,19 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     setSection(next);
   };
 
-  const allGenres = Array.from(new Set([...DEFAULT_GENRES, ...(settings.customGenres || [])]));
+  const mediaType = getMediaType(book);
+  const isBook = mediaType === 'book';
+  const labels = getMediaActionLabels(mediaType);
+
+  const allGenres = Array.from(
+    new Set(
+      mediaType === 'book'
+        ? [...DEFAULT_GENRES, ...(settings.customGenres || [])]
+        : mediaType === 'other'
+          ? [...DEFAULT_OTHER_GENRES, book.genre].filter(Boolean)
+          : [...DEFAULT_VIDEO_GENRES, book.genre].filter(Boolean)
+    )
+  );
 
   const handleCopyReview = async () => {
     const formatted = buildOneClickReviewText(book, bookAiLogs);
@@ -156,7 +175,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
   const handleSaveMeta = () => {
     if (!metaTitle.trim()) return;
-    const nextIsShortStory = metaType === 'literature' && metaIsShortStory;
+    const nextIsShortStory = isBook && metaType === 'literature' && metaIsShortStory;
     const wasShortStory = isShortStoryBook(book);
     const legacyExists =
       book.characters.length > 0 || book.events.length > 0 || Boolean(book.fullPlot.trim());
@@ -165,28 +184,28 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       author: metaAuthor.trim(),
       publisher: metaPublisher.trim(),
       genre: metaGenre,
-      type: metaType,
+      type: isBook ? metaType : book.type,
       isShortStoryCollection: nextIsShortStory,
       startDate: metaStartDate || book.startDate,
-      totalPages: metaPages ? Math.max(1, Number(metaPages) || 0) : null,
+      totalPages: isBook && metaPages ? Math.max(1, Number(metaPages) || 0) : book.totalPages,
     });
     setEditMetaOpen(false);
-    if (!wasShortStory && nextIsShortStory && legacyExists) {
+    if (isBook && !wasShortStory && nextIsShortStory && legacyExists) {
       onToast('단편소설 모음집으로 전환했어요. 기존 기록은 보존돼요.');
-    } else if (!wasShortStory && nextIsShortStory) {
+    } else if (isBook && !wasShortStory && nextIsShortStory) {
       onToast('단편소설 모음집으로 전환했어요. [수록 단편]에서 단편을 추가해 보세요.');
-    } else if (wasShortStory && !nextIsShortStory) {
+    } else if (isBook && wasShortStory && !nextIsShortStory) {
       onToast('장편 · 단일 작품으로 바꿨어요. 단편 기록은 보존돼요.');
     } else {
-      onToast('도서 정보를 수정했어요.');
+      onToast('작품 정보를 수정했어요.');
     }
   };
 
   const handleDelete = () => {
-    if (window.confirm(`《${book.title}》의 모든 독서 기록과 AI 로그를 삭제할까요?`)) {
+    if (window.confirm(`《${book.title}》의 모든 기록과 AI 로그를 삭제할까요?`)) {
       onDeleteBook(book.id);
       onBack();
-      onToast('도서 기록을 삭제했습니다.');
+      onToast('작품 기록을 삭제했습니다.');
     }
   };
 
@@ -194,6 +213,26 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     book.status === 'completed' ? diffDaysInclusive(book.startDate, book.endDate) : null;
   const shortStoryMode = isShortStoryBook(book);
   const shortStoryCount = getSortedShortStories(book).length;
+
+  const primaryTabLabel = isBook
+    ? shortStoryMode
+      ? '수록 단편'
+      : book.type === 'literature'
+        ? '인물 · 사건'
+        : '챕터 요약'
+    : mediaType === 'movie'
+      ? '인물 · 장면'
+      : mediaType === 'drama'
+        ? '인물 · 회차'
+        : '인물 · 메모';
+
+  const reviewTabLabel = isBook
+    ? shortStoryMode
+      ? '전체 메모 · 감상'
+      : book.type === 'literature'
+        ? '줄거리 · 감상'
+        : '전체 요약 · 밑줄'
+    : '감상 · 대사';
 
   return (
     <div className="min-h-full bg-white dark:bg-[#0B0D10] pb-16">
@@ -222,7 +261,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               type="button"
               onClick={openMetaSheet}
               className="p-2 rounded-full text-zinc-500 hover:bg-zinc-200/70 dark:text-zinc-400 dark:hover:bg-zinc-800"
-              aria-label="도서 정보 수정"
+              aria-label="작품 정보 수정"
             >
               <Edit3 className="w-4 h-4" />
             </button>
@@ -231,46 +270,61 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       </header>
 
       <div className="max-w-lg mx-auto px-2 pt-3 space-y-3">
-        {/* Book Hero Card */}
+        {/* Hero Card */}
         <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3 py-3.5 shadow-sm space-y-3">
           <div className="flex items-start gap-3.5">
-            <BookCover coverUrl={book.coverUrl} title={book.title} type={book.type} size="md" />
+            <BookCover
+              coverUrl={book.coverUrl}
+              title={book.title}
+              type={book.type}
+              mediaType={mediaType}
+              size="md"
+            />
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span
-                  className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                    book.type === 'literature'
-                      ? 'bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
-                      : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
-                  }`}
-                >
-                  {book.type === 'literature'
-                    ? shortStoryMode
-                      ? '문학 · 단편집'
-                      : '문학 템플릿'
-                    : '비문학 템플릿'}
-                </span>
+                <MediaBadge mediaType={mediaType} />
+                {isBook && (
+                  <span
+                    className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                      book.type === 'literature'
+                        ? 'bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
+                        : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
+                    }`}
+                  >
+                    {book.type === 'literature'
+                      ? shortStoryMode
+                        ? '문학 · 단편집'
+                        : '문학 템플릿'
+                      : '비문학 템플릿'}
+                  </span>
+                )}
                 {shortStoryMode && (
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 tabular-nums">
                     수록 단편 {shortStoryCount}편
                   </span>
                 )}
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
-                  {book.genre}
-                </span>
+                {book.genre && (
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
+                    {book.genre}
+                  </span>
+                )}
               </div>
 
               <h1 className="text-base font-extrabold text-zinc-900 dark:text-zinc-100 mt-1.5 leading-snug break-keep">
                 {book.title}
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                {book.author || '저자 미상'}
-                {book.publisher ? ` · ${book.publisher}` : ''}
-                {book.totalPages ? ` · ${book.totalPages}p` : ''}
+                {book.author || (isBook ? '저자 미상' : '')}
+                {book.author && book.publisher ? ' · ' : ''}
+                {book.publisher || ''}
+                {isBook && book.totalPages ? ` · ${book.totalPages}p` : ''}
+                {!isBook && book.releaseDate ? ` · ${book.releaseDate.slice(0, 4)}` : ''}
+                {mediaType === 'movie' && book.runtimeMinutes ? ` · ${book.runtimeMinutes}분` : ''}
+                {mediaType === 'drama' && book.episodeCount ? ` · ${book.episodeCount}부작` : ''}
               </p>
 
               <div className="mt-2 flex items-center gap-2 flex-wrap">
-                {book.status === 'reading' && (
+                {book.status === 'in_progress' && (
                   <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
                     {formatKoreanDate(book.startDate)} 시작 · D+{diffDaysInclusive(book.startDate)}
                   </span>
@@ -278,7 +332,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 {book.status === 'completed' && (
                   <>
                     <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                      {completedDays}일 만에 완독 ({formatKoreanDate(book.startDate)} ~{' '}
+                      {completedDays}일 만에 {labels.completeVerb} ({formatKoreanDate(book.startDate)} ~{' '}
                       {formatKoreanDate(book.endDate)})
                     </span>
                     <StarRatingBadge rating={book.rating} />
@@ -287,7 +341,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 {book.status === 'dropped' && (
                   <>
                     <span className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                      중도포기 ({formatKoreanDate(book.droppedDate)})
+                      {getStatusLabel('dropped', mediaType)} ({formatKoreanDate(book.droppedDate)})
                     </span>
                     <StarRatingBadge rating={book.rating} />
                   </>
@@ -297,7 +351,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           </div>
 
           {/* Status Actions */}
-          {book.status === 'reading' && (
+          {book.status === 'in_progress' && (
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
@@ -305,7 +359,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 className="py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                완독 처리
+                {labels.completeAction}
               </button>
               <button
                 type="button"
@@ -313,7 +367,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 className="py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
               >
                 <BookmarkX className="w-4 h-4" />
-                중도포기 처리
+                {labels.dropAction}
               </button>
             </div>
           )}
@@ -325,18 +379,18 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 onClick={openCompleteSheet}
                 className="py-2 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-bold"
               >
-                완독일 · 별점 수정
+                {labels.completeVerb}일 · 별점 수정
               </button>
               <button
                 type="button"
                 onClick={() => {
                   onResumeBook(book.id);
-                  onToast('독서중 상태로 되돌렸어요.');
+                  onToast(`${getStatusLabel('in_progress', mediaType)} 상태로 되돌렸어요.`);
                 }}
                 className="py-2 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-bold flex items-center justify-center gap-1"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                다시 읽기
+                {labels.resumeAction}
               </button>
             </div>
           )}
@@ -345,14 +399,14 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             <div className="p-3 rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-amber-900 dark:text-amber-200">
-                  중단 지점: {book.droppedPoint || '미기재'}
+                  {labels.dropVerb} 지점: {book.droppedPoint || '미기재'}
                 </span>
                 <button
                   type="button"
                   onClick={openDropSheet}
                   className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 underline"
                 >
-                  포기 메모 수정
+                  {labels.dropVerb} 메모 수정
                 </button>
               </div>
               {book.droppedReason && (
@@ -364,12 +418,12 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 type="button"
                 onClick={() => {
                   onResumeBook(book.id);
-                  onToast(`《${book.title}》 다시 읽기를 시작했어요! 독서중 탭으로 복귀했습니다.`);
+                  onToast(`《${book.title}》 ${labels.resumeAction}를 시작했어요! 감상중 탭으로 복귀했습니다.`);
                 }}
                 className="w-full py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900 text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition"
               >
                 <RotateCcw className="w-4 h-4" />
-                다시 읽기 (독서중으로 복귀)
+                {labels.resumeAction} (감상중으로 복귀)
               </button>
             </div>
           )}
@@ -386,11 +440,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 : 'text-zinc-600 dark:text-zinc-400'
             }`}
           >
-            {shortStoryMode
-              ? '수록 단편'
-              : book.type === 'literature'
-                ? '인물 · 사건'
-                : '챕터 요약'}
+            {primaryTabLabel}
           </button>
           <button
             type="button"
@@ -401,11 +451,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 : 'text-zinc-600 dark:text-zinc-400'
             }`}
           >
-            {shortStoryMode
-              ? '전체 메모 · 감상'
-              : book.type === 'literature'
-                ? '줄거리 · 감상'
-                : '전체 요약 · 밑줄'}
+            {reviewTabLabel}
           </button>
           <button
             type="button"
@@ -443,6 +489,12 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             onOpenSettings={onOpenSettings}
             onToast={onToast}
           />
+        ) : !isBook ? (
+          <MediaEditor
+            book={book}
+            subTab={section === 'primary' ? 'notes' : 'review'}
+            onUpdateBook={(patch) => onUpdateBook(book.id, patch)}
+          />
         ) : book.type === 'literature' ? (
           <LiteratureEditor
             book={book}
@@ -460,17 +512,17 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         )}
       </div>
 
-      {/* Complete Book BottomSheet */}
+      {/* Complete BottomSheet */}
       <BottomSheet
         open={completeOpen}
         onClose={() => setCompleteOpen(false)}
-        title="완독 처리"
-        subtitle={`《${book.title}》 완독 축하합니다!`}
+        title={labels.completeAction}
+        subtitle={`《${book.title}》 ${labels.completeVerb} 축하합니다!`}
       >
         <div className="space-y-4">
           <div>
             <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
-              완독일 (종료일)
+              {labels.completeDateLabel}
             </label>
             <input
               type="date"
@@ -480,7 +532,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             />
             <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-1 font-medium">
               {formatKoreanDate(book.startDate)} ~ {formatKoreanDate(endDateDraft)} (
-              {diffDaysInclusive(book.startDate, endDateDraft)}일 만에 완독)
+              {diffDaysInclusive(book.startDate, endDateDraft)}일 만에 {labels.completeVerb})
             </p>
           </div>
 
@@ -499,27 +551,27 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             onClick={() => {
               onCompleteBook(book.id, endDateDraft, ratingDraft);
               setCompleteOpen(false);
-              onToast(`《${book.title}》 완독 처리 완료! (★ ${ratingDraft.toFixed(1)})`);
+              onToast(`《${book.title}》 ${labels.completeVerb} 처리 완료! (★ ${ratingDraft.toFixed(1)})`);
             }}
             className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md active:scale-95 transition"
           >
-            완독 저장하기
+            {labels.completeSave}
           </button>
         </div>
       </BottomSheet>
 
-      {/* Drop Book BottomSheet */}
+      {/* Drop BottomSheet */}
       <BottomSheet
         open={dropOpen}
         onClose={() => setDropOpen(false)}
-        title="중도포기 처리"
+        title={labels.dropAction}
         subtitle="모든 메모와 AI 기록은 삭제되지 않고 보관함에 그대로 보존됩니다"
       >
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2.5">
             <div>
               <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
-                포기일
+                {labels.dropDateLabel}
               </label>
               <input
                 type="date"
@@ -530,13 +582,13 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             </div>
             <div>
               <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
-                중단 지점 (페이지/챕터)
+                {labels.dropPointLabel}
               </label>
               <input
                 type="text"
                 value={droppedPointDraft}
                 onChange={(e) => setDroppedPointDraft(e.target.value)}
-                placeholder="예: p.142 / 3장"
+                placeholder={labels.dropPointPlaceholder}
                 className="w-full mt-1 px-3 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               />
             </div>
@@ -544,13 +596,13 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
           <div>
             <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
-              포기 사유 메모
+              {labels.dropVerb} 사유 메모
             </label>
             <textarea
               value={droppedReasonDraft}
               onChange={(e) => setDroppedReasonDraft(e.target.value)}
               rows={3}
-              placeholder="지금은 맞지 않았던 이유나 다음에 다시 읽을 때 참고할 메모를 남겨 보세요."
+              placeholder="지금은 맞지 않았던 이유나 다음에 다시 볼 때 참고할 메모를 남겨 보세요."
               className="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm resize-none"
             />
           </div>
@@ -576,11 +628,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 rating: droppedRatingDraft,
               });
               setDropOpen(false);
-              onToast('중도포기 기록으로 보관했어요. 언제든 다시 읽기로 복귀할 수 있어요.');
+              onToast(`${labels.dropVerb} 기록으로 보관했어요. 언제든 ${labels.resumeAction}로 복귀할 수 있어요.`);
             }}
             className="w-full py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-md active:scale-95 transition"
           >
-            중도포기로 보관하기
+            {labels.dropSave}
           </button>
         </div>
       </BottomSheet>
@@ -589,7 +641,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       <BottomSheet
         open={editMetaOpen}
         onClose={() => setEditMetaOpen(false)}
-        title="도서 기본 정보 수정"
+        title="작품 기본 정보 수정"
       >
         <div className="space-y-3">
           <div>
@@ -603,7 +655,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-semibold text-zinc-500">작가</label>
+              <label className="text-xs font-semibold text-zinc-500">{labels.creatorLabel}</label>
               <input
                 type="text"
                 value={metaAuthor}
@@ -612,7 +664,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-zinc-500">출판사</label>
+              <label className="text-xs font-semibold text-zinc-500">{labels.publisherLabel}</label>
               <input
                 type="text"
                 value={metaPublisher}
@@ -621,18 +673,21 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-xs font-semibold text-zinc-500">템플릿 유형</label>
-              <select
-                value={metaType}
-                onChange={(e) => setMetaType(e.target.value as BookType)}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
-              >
-                <option value="literature">문학</option>
-                <option value="nonfiction">비문학</option>
-              </select>
-            </div>
+
+          <div className={isBook ? 'grid grid-cols-2 gap-2' : ''}>
+            {isBook && (
+              <div>
+                <label className="text-xs font-semibold text-zinc-500">템플릿 유형</label>
+                <select
+                  value={metaType}
+                  onChange={(e) => setMetaType(e.target.value as BookType)}
+                  className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
+                >
+                  <option value="literature">문학</option>
+                  <option value="nonfiction">비문학</option>
+                </select>
+              </div>
+            )}
             <div>
               <label className="text-xs font-semibold text-zinc-500">장르</label>
               <select
@@ -648,7 +703,8 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               </select>
             </div>
           </div>
-          {metaType === 'literature' && (
+
+          {isBook && metaType === 'literature' && (
             <div className="p-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-zinc-800 space-y-2">
               <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">문학 형식</label>
               <div className="grid grid-cols-2 gap-1.5">
@@ -693,9 +749,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className={isBook ? 'grid grid-cols-2 gap-2' : ''}>
             <div>
-              <label className="text-xs font-semibold text-zinc-500">독서 시작일</label>
+              <label className="text-xs font-semibold text-zinc-500">{labels.startDateLabel}</label>
               <input
                 type="date"
                 value={metaStartDate}
@@ -703,15 +759,17 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               />
             </div>
-            <div>
-              <label className="text-xs font-semibold text-zinc-500">전체 페이지 수</label>
-              <input
-                type="number"
-                value={metaPages}
-                onChange={(e) => setMetaPages(e.target.value)}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
-              />
-            </div>
+            {isBook && (
+              <div>
+                <label className="text-xs font-semibold text-zinc-500">전체 페이지 수</label>
+                <input
+                  type="number"
+                  value={metaPages}
+                  onChange={(e) => setMetaPages(e.target.value)}
+                  className="w-full mt-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
+                />
+              </div>
+            )}
           </div>
 
           <button
@@ -727,7 +785,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             onClick={handleDelete}
             className="w-full py-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-center gap-1.5"
           >
-            <Trash2 className="w-3.5 h-3.5" />이 책의 모든 기록 영구 삭제
+            <Trash2 className="w-3.5 h-3.5" />이 작품의 모든 기록 영구 삭제
           </button>
         </div>
       </BottomSheet>

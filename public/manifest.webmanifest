@@ -1,7 +1,7 @@
 {
-  "name": "독서로그 · ReadingLog",
-  "short_name": "독서로그",
-  "description": "나만의 독서 기록, 챕터 요약, AI 독서 토론을 한 손으로 관리하는 개인 맞춤형 독서 앱",
+  "name": "미디어로그 · MediaLog",
+  "short_name": "미디어로그",
+  "description": "도서·영화·드라마·기타 콘텐츠의 감상 기록과 AI 토론을 한 손으로 관리하는 개인 맞춤형 미디어로그 앱",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#FFFFFF",

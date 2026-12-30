@@ -4,6 +4,8 @@ import {
   Camera,
   Check,
   ExternalLink,
+  Film,
+  Layers,
   Loader2,
   PenLine,
   Search,
@@ -28,6 +30,8 @@ import { extractChaptersFromImage, refineTocToChapters } from '../../services/ge
 import { fileToCompressedBase64, generateId, todayDateKey } from '../../utils/readingUtils';
 import { BottomSheet } from '../layout/BottomSheet';
 import { BookCover } from '../common/BookCover';
+import { AddVideoMediaPanel } from './AddVideoMediaPanel';
+import { AddOtherMediaPanel } from './AddOtherMediaPanel';
 
 interface AddBookSheetProps {
   open: boolean;
@@ -47,6 +51,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
   onToast,
 }) => {
   const hasYes24Key = Boolean(settings.yes24ApiKey?.trim());
+  const [mediaTab, setMediaTab] = useState<'book' | 'video' | 'other'>('book');
   const [mode, setMode] = useState<'search' | 'manual'>('search');
   const [searchSource, setSearchSource] = useState<BookSearchSource>(
     hasYes24Key ? 'yes24' : 'google'
@@ -89,6 +94,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
   const allGenres = Array.from(new Set([...DEFAULT_GENRES, ...(settings.customGenres || [])]));
 
   const resetAll = () => {
+    setMediaTab('book');
     setQuery('');
     setSearchError('');
     setResults([]);
@@ -253,8 +259,9 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
 
     const newBook: ReadingBook = {
       id: generateId('book'),
+      mediaType: 'book',
       type,
-      status: 'reading',
+      status: 'in_progress',
       title: title.trim(),
       author: author.trim(),
       publisher: publisher.trim(),
@@ -291,22 +298,77 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
     handleClose();
   };
 
-  const isFormVisible = mode === 'manual' || step === 'confirm';
+  const isFormVisible = mediaTab === 'book' && (mode === 'manual' || step === 'confirm');
 
   return (
     <BottomSheet
       open={open}
       onClose={handleClose}
-      title={step === 'confirm' ? '도서 정보 및 유형 확인' : '새 책 등록'}
+      title={mediaTab === 'book' && step === 'confirm' ? '도서 정보 및 유형 확인' : '새 작품 등록'}
       subtitle={
-        step === 'confirm'
-          ? '문학/비문학 템플릿을 선택하고 독서를 시작하세요'
-          : '예스24 또는 Google Books로 검색하거나 직접 입력하세요'
+        mediaTab === 'book'
+          ? step === 'confirm'
+            ? '문학/비문학 템플릿을 선택하고 독서를 시작하세요'
+            : '예스24 또는 Google Books로 검색하거나 직접 입력하세요'
+          : mediaTab === 'video'
+            ? 'TMDB에서 영화·드라마를 검색해 포스터·출연진·회차를 불러오세요'
+            : '다큐멘터리·공연·전시 등 기타 작품을 직접 등록하세요'
       }
       maxHeightClass="max-h-[92vh]"
     >
-      {/* Mode switcher */}
-      {step === 'search' && (
+      {/* Top 3-Tab Media Switcher: 도서 | 영화·드라마 | 기타(직접입력) */}
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-zinc-200/75 dark:bg-zinc-800/90 mb-3.5">
+        {(
+          [
+            ['book', '도서', BookOpen],
+            ['video', '영화·드라마', Film],
+            ['other', '기타(직접입력)', Layers],
+          ] as const
+        ).map(([tabKey, label, Icon]) => {
+          const active = mediaTab === tabKey;
+          return (
+            <button
+              key={tabKey}
+              type="button"
+              onClick={() => setMediaTab(tabKey)}
+              className={`py-2 px-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition whitespace-nowrap ${
+                active
+                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-sm'
+                  : 'text-zinc-500 dark:text-zinc-400'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Movie / Drama Tab */}
+      {mediaTab === 'video' && (
+        <AddVideoMediaPanel
+          settings={settings}
+          onAddBook={onAddBook}
+          onOpenSettings={() => {
+            resetAll();
+            onOpenSettings();
+          }}
+          onToast={onToast}
+          onDone={handleClose}
+        />
+      )}
+
+      {/* Other Media Tab */}
+      {mediaTab === 'other' && (
+        <AddOtherMediaPanel
+          onAddBook={onAddBook}
+          onToast={onToast}
+          onDone={handleClose}
+        />
+      )}
+
+      {/* Book Tab: Mode switcher */}
+      {mediaTab === 'book' && step === 'search' && (
         <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-zinc-200/70 dark:bg-zinc-800/80 mb-3.5">
           <button
             type="button"
@@ -336,7 +398,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
       )}
 
       {/* Search Step */}
-      {mode === 'search' && step === 'search' && (
+      {mediaTab === 'book' && mode === 'search' && step === 'search' && (
         <div className="space-y-3">
           {/* Provider Switcher: YES24 vs Google Books */}
           <div className="flex items-center gap-1.5">

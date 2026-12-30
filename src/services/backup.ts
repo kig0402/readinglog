@@ -12,12 +12,12 @@ export function exportReadingBackup(
   ).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(
     now.getMinutes()
   ).padStart(2, '0')}`;
-  const filename = `readinglog-backup-${stamp}.json`;
+  const filename = `medialog-backup-${stamp}.json`;
 
   const payload: ReadingBackupPayload = {
-    version: 1,
+    version: 2,
     exportedAt: now.toISOString(),
-    app: 'ReadingLog',
+    app: 'MediaLog',
     books,
     aiLogs,
     settings: {
@@ -28,6 +28,7 @@ export function exportReadingBackup(
       customGenres: settings.customGenres,
       yes24ApiKey: settings.yes24ApiKey,
       geminiApiKey: settings.geminiApiKey,
+      tmdbApiKey: settings.tmdbApiKey,
       bookSearchProxyUrl: settings.bookSearchProxyUrl,
     },
   };

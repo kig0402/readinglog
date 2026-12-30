@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
-import { BookOpen } from 'lucide-react';
-import { BookType } from '../../types/reading';
+import React, { useEffect, useState } from 'react';
+import { BookType, MediaType } from '../../types/reading';
+import { MediaIcon } from './MediaBadge';
 
 interface BookCoverProps {
   coverUrl?: string;
   title: string;
   type?: BookType;
+  mediaType?: MediaType;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
 }
@@ -21,10 +22,15 @@ export const BookCover: React.FC<BookCoverProps> = ({
   coverUrl,
   title,
   type = 'literature',
+  mediaType = 'book',
   size = 'md',
   className = '',
 }) => {
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [coverUrl]);
 
   if (coverUrl && !imgError) {
     return (
@@ -39,15 +45,21 @@ export const BookCover: React.FC<BookCoverProps> = ({
   }
 
   const gradient =
-    type === 'literature'
-      ? 'from-emerald-700 via-emerald-800 to-teal-900'
-      : 'from-slate-700 via-indigo-900 to-slate-900';
+    mediaType === 'movie'
+      ? 'from-rose-700 via-rose-900 to-zinc-900'
+      : mediaType === 'drama'
+        ? 'from-violet-700 via-purple-900 to-slate-900'
+        : mediaType === 'other'
+          ? 'from-teal-700 via-cyan-900 to-slate-900'
+          : type === 'literature'
+            ? 'from-emerald-700 via-emerald-800 to-teal-900'
+            : 'from-slate-700 via-indigo-900 to-slate-900';
 
   return (
     <div
       className={`${SIZE_CLASSES[size]} shrink-0 bg-gradient-to-br ${gradient} text-white/95 p-2 flex flex-col justify-between shadow-sm border border-white/10 ${className}`}
     >
-      <BookOpen className="w-4 h-4 opacity-70" />
+      <MediaIcon mediaType={mediaType} className="w-4 h-4 opacity-75" />
       <span className="text-[10px] leading-tight font-semibold line-clamp-3 break-keep">
         {title}
       </span>

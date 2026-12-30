@@ -34,6 +34,7 @@ import {
 } from '../../services/firebase';
 import { testYes24ApiKey } from '../../services/bookSearch';
 import { testGeminiApiKey } from '../../services/gemini';
+import { testTmdbApiKey } from '../../services/tmdb';
 import { exportReadingBackup, parseBackupJson } from '../../services/backup';
 import { SyncStatus } from '../../hooks/useReadingStore';
 import { useBackLayer } from '../../hooks/useBackNavigation';
@@ -76,13 +77,17 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
   const [yes24Draft, setYes24Draft] = useState(settings.yes24ApiKey || '');
   const [geminiDraft, setGeminiDraft] = useState(settings.geminiApiKey || '');
+  const [tmdbDraft, setTmdbDraft] = useState(settings.tmdbApiKey || '');
   const [proxyDraft, setProxyDraft] = useState(settings.bookSearchProxyUrl || '');
   const [showYes24, setShowYes24] = useState(false);
   const [showGemini, setShowGemini] = useState(false);
+  const [showTmdb, setShowTmdb] = useState(false);
   const [editingYes24, setEditingYes24] = useState(false);
   const [editingGemini, setEditingGemini] = useState(false);
+  const [editingTmdb, setEditingTmdb] = useState(false);
   const [testingYes24, setTestingYes24] = useState(false);
   const [testingGemini, setTestingGemini] = useState(false);
+  const [testingTmdb, setTestingTmdb] = useState(false);
 
   const [pendingRestore, setPendingRestore] = useState<ReadingBackupPayload | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -94,19 +99,29 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
   const hasYes24Saved = Boolean(settings.yes24ApiKey?.trim());
   const hasGeminiSaved = Boolean(settings.geminiApiKey?.trim());
+  const hasTmdbSaved = Boolean(settings.tmdbApiKey?.trim());
   const showYes24Editor = !hasYes24Saved || editingYes24;
   const showGeminiEditor = !hasGeminiSaved || editingGemini;
+  const showTmdbEditor = !hasTmdbSaved || editingTmdb;
 
   // Sync drafts when settings change from cloud
   React.useEffect(() => {
     if (open) {
       setYes24Draft(settings.yes24ApiKey || '');
       setGeminiDraft(settings.geminiApiKey || '');
+      setTmdbDraft(settings.tmdbApiKey || '');
       setProxyDraft(settings.bookSearchProxyUrl || '');
       setEditingYes24(false);
       setEditingGemini(false);
+      setEditingTmdb(false);
     }
-  }, [open, settings.yes24ApiKey, settings.geminiApiKey, settings.bookSearchProxyUrl]);
+  }, [
+    open,
+    settings.yes24ApiKey,
+    settings.geminiApiKey,
+    settings.tmdbApiKey,
+    settings.bookSearchProxyUrl,
+  ]);
 
   const isNative = Boolean(window.ReadingLogNative?.httpGetWithHeaders);
 
@@ -153,10 +168,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     onUpdateSettings({
       yes24ApiKey: yes24Draft.trim(),
       geminiApiKey: geminiDraft.trim(),
+      tmdbApiKey: tmdbDraft.trim(),
       bookSearchProxyUrl: proxyDraft.trim(),
     });
     setEditingYes24(false);
     setEditingGemini(false);
+    setEditingTmdb(false);
     onToast(
       user
         ? 'API 키를 저장하고 Firebase 계정에 동기화했어요!'
@@ -203,6 +220,27 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       onToast((err as Error).message || 'Gemini API 연결 실패');
     } finally {
       setTestingGemini(false);
+    }
+  };
+
+  const handleTestTmdb = async (targetKey?: string) => {
+    const keyToTest = (targetKey ?? tmdbDraft).trim();
+    if (!keyToTest) {
+      onToast('TMDB API 키를 먼저 입력해 주세요.');
+      return;
+    }
+    setTestingTmdb(true);
+    try {
+      await testTmdbApiKey(keyToTest);
+      if (keyToTest !== settings.tmdbApiKey?.trim()) {
+        onUpdateSettings({ tmdbApiKey: keyToTest });
+      }
+      setEditingTmdb(false);
+      onToast('TMDB API 정상 작동 확인! 등록완료로 저장했어요.');
+    } catch (err) {
+      onToast((err as Error).message || 'TMDB API 연결 실패');
+    } finally {
+      setTestingTmdb(false);
     }
   };
 
@@ -565,6 +603,100 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               </div>
             )}
 
+            {/* TMDB API Key */}
+            {!showTmdbEditor ? (
+              <div className="p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-900/50 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
+                      TMDB API (영화·드라마)
+                    </p>
+                    <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-400">
+                      등록완료
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={testingTmdb}
+                    onClick={() => handleTestTmdb(settings.tmdbApiKey)}
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300"
+                  >
+                    {testingTmdb ? '확인 중…' : '테스트'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingTmdb(true)}
+                    className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300"
+                  >
+                    변경
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                    TMDB API 키 (영화·드라마 검색 · 출연진 · 회차)
+                  </label>
+                  <button
+                    type="button"
+                    disabled={testingTmdb}
+                    onClick={() => handleTestTmdb()}
+                    className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 shrink-0"
+                  >
+                    {testingTmdb ? '테스트 중…' : '연결 테스트'}
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showTmdb ? 'text' : 'password'}
+                    value={tmdbDraft}
+                    onChange={(e) => setTmdbDraft(e.target.value)}
+                    placeholder="API 키 또는 읽기 액세스 토큰(eyJ...)"
+                    className="w-full pl-3 pr-10 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowTmdb((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400"
+                    aria-label="TMDB 키 보기 전환"
+                  >
+                    {showTmdb ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-zinc-400 dark:text-zinc-500">
+                    v3 API Key 또는 v4 토큰 모두 지원
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {hasTmdbSaved && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTmdbDraft(settings.tmdbApiKey || '');
+                          setEditingTmdb(false);
+                        }}
+                        className="text-zinc-400 underline"
+                      >
+                        취소
+                      </button>
+                    )}
+                    <a
+                      href="https://www.themoviedb.org/settings/api"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-rose-600 dark:text-rose-400 font-semibold underline"
+                    >
+                      TMDB 무료 키 발급 ↗
+                    </a>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Optional Web Proxy URL */}
             {!isNative && showYes24Editor && (
               <div className="space-y-1">
@@ -581,7 +713,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               </div>
             )}
 
-            {(showYes24Editor || showGeminiEditor) && (
+            {(showYes24Editor || showGeminiEditor || showTmdbEditor) && (
               <button
                 type="button"
                 onClick={handleSaveKeys}

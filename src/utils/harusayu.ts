@@ -2,7 +2,7 @@ import { QuoteNote, ReadingBook } from '../types/reading';
 
 /** 하루사유(https://kig0402.github.io/harusayu/) 초안 수신 규격 */
 export const HARUSAYU_BASE_URL = 'https://kig0402.github.io/harusayu/';
-export const HARUSAYU_SOURCE = '독서로그';
+export const HARUSAYU_SOURCE = '미디어로그';
 export const HARUSAYU_DRAFT_MAX_LENGTH = 2000;
 
 /** UTF-16 코드 단위 기준으로 자르되 서로게이트 쌍(이모지 등) 중간에서 잘리지 않게 보정 */

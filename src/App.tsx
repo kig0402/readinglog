@@ -23,6 +23,7 @@ import { BookReadOnlyView } from './components/workspace/BookReadOnlyView';
 import { SettingsSheet } from './components/settings/SettingsSheet';
 import { SearchSheet } from './components/common/SearchSheet';
 import { BackNavProvider, useBackNavController } from './hooks/useBackNavigation';
+import { getMediaActionLabels, getMediaType } from './utils/readingUtils';
 
 /** visualViewport 높이가 이만큼 이상 줄면 소프트 키보드가 올라온 것으로 본다 (주소창 변화는 이보다 작다) */
 const KEYBOARD_MIN_HEIGHT_PX = 120;
@@ -326,7 +327,7 @@ export default function App() {
     tokensRef.current.search = undefined;
     setSearchOpen(false);
     if (tokensRef.current.book) return;
-    const mode: 'edit' | 'readonly' = book.status === 'reading' ? 'edit' : 'readonly';
+    const mode: 'edit' | 'readonly' = book.status === 'in_progress' ? 'edit' : 'readonly';
     const baseIndex = tabBaseIndex();
     const subviewCount = searchToken ? nav.size() - (baseIndex + 1) - 1 : 0;
     if (searchToken && subviewCount <= 0) {
@@ -364,8 +365,8 @@ export default function App() {
   const handleTabSelect = (tab: MainTab) => {
     if (tab === 'watcha' && hasNativeWatcha()) {
       // 새 APK: 하단 왓챠피디아 탭을 누르면 최상위 네이티브 WebView 오버레이를 바로 연다.
-      // activeTab·히스토리·스크롤을 바꾸지 않으므로, 오버레이를 닫는 순간(← 독서로그·뒤로가기)
-      // 중간 안내 카드 없이 직전에 보던 독서로그 탭(스크롤·하위 화면 상태 포함)이 그대로 보인다.
+      // activeTab·히스토리·스크롤을 바꾸지 않으므로, 오버레이를 닫는 순간(← 미디어로그·뒤로가기)
+      // 중간 안내 카드 없이 직전에 보던 미디어로그 탭(스크롤·하위 화면 상태 포함)이 그대로 보인다.
       openNativeWatchaOverlay();
       return;
     }
@@ -395,11 +396,12 @@ export default function App() {
   const handleResumeWithToast = (bookId: string) => {
     const target = store.books.find((b) => b.id === bookId);
     store.resumeBook(bookId);
-    showToast(
-      target
-        ? `《${target.title}》 다시 읽기를 시작했어요!`
-        : '독서중으로 복귀했어요!'
-    );
+    if (target) {
+      const labels = getMediaActionLabels(getMediaType(target));
+      showToast(`《${target.title}》 ${labels.resumeAction}를 시작했어요!`);
+    } else {
+      showToast('감상중으로 복귀했어요!');
+    }
   };
 
   return (
@@ -449,7 +451,7 @@ export default function App() {
                 </div>
                 <div className="flex items-center min-w-0">
                   <h1 className="font-ridibatang text-[23px] font-normal tracking-tight leading-tight text-zinc-900 dark:text-white whitespace-nowrap">
-                    독서로그
+                    미디어로그
                   </h1>
                 </div>
               </div>
@@ -477,7 +479,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={openSearch}
-                  aria-label="책 검색"
+                  aria-label="작품 검색"
                   className="p-2 rounded-full text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-95 transition shrink-0"
                 >
                   <Search className="w-5 h-5" />
@@ -536,7 +538,7 @@ export default function App() {
               <div className="max-w-lg mx-auto grid grid-cols-4 h-16 px-1.5">
                 {(
                   [
-                    ['reading', '독서중', BookOpen],
+                    ['reading', '감상중', BookOpen],
                     ['calendar', '캘린더', CalendarDays],
                     ['archive', '보관함', Archive],
                     ['watcha', '왓챠피디아', Clapperboard],

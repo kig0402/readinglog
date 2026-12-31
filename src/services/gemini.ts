@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, type GoogleGenAIRequestOptions } from '@google/genai';
 import { AiChatMessage, AiPersona, ReadingBook } from '../types/reading';
 import {
   getMediaLabel,
@@ -10,6 +10,8 @@ import {
 } from '../utils/readingUtils';
 
 const GEMINI_MODEL = 'gemini-helium';
+/** AI 토론 답변 한 번의 최대 출력 토큰 — 길게 늘어지는 응답으로 오래 기다리지 않도록 상한을 둔다. */
+const DISCUSSION_MAX_OUTPUT_TOKENS = 2048;
 
 function createClient(apiKey: string): GoogleGenAI {
   const key = apiKey.trim();
@@ -245,6 +247,476 @@ function buildSystemInstruction(
   ].join('\n');
 }
 
+export type GeminiDiscussionStage = 'thinking' | 'thought' | 'streaming';
+
+export interface BookDiscussionStreamOptions {
+  persona: AiPersona;
+  spoilerFree: boolean;
+  /** 사용자가 응답 중지를 누르거나 화면을 벗어날 때 호출되는 취소 신호 */
+  signal?: AbortSignal;
+  /** 'thinking'(질문 파악) → 'thought'(생각 정리) → 'streaming'(답변 작성) 단계 알림 */
+  onStageChange?: (stage: GeminiDiscussionStage) => void;
+  /** 텍스트 조각이 도착할 때마다 호출 (delta: 새 조각, fullText: 지금까지 누적된 전체 답변) */
+  onTextDelta?: (delta: string, fullText: string) => void;
+}
+
+export type GeminiErrorKind =
+  | 'auth'
+  | 'rate_limit'
+  | 'invalid_request'
+  | 'server'
+  | 'network'
+  | 'empty'
+  | 'aborted'
+  | 'unknown';
+
+/** 사용자에게 그대로 보여 줄 수 있는 한국어 메시지와 분류를 담은 오류 */
+export class GeminiDiscussionError extends Error {
+  kind: GeminiErrorKind;
+  status?: number;
+  detail?: string;
+
+  constructor(kind: GeminiErrorKind, message: string, opts?: { status?: number; detail?: string }) {
+    super(message);
+    this.name = 'GeminiDiscussionError';
+    this.kind = kind;
+    this.status = opts?.status;
+    this.detail = opts?.detail;
+  }
+}
+
+type DiscussionGenerationConfig = {
+  max_output_tokens?: number;
+  thinking_level?: 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+  thinking_summaries?: 'auto' | 'none';
+};
+
+interface RawErrorInfo {
+  name: string;
+  message: string;
+  status?: number;
+  detail?: string;
+}
+
+function readRawError(err: unknown): RawErrorInfo {
+  if (!err || typeof err !== 'object') {
+    return { name: '', message: typeof err === 'string' ? err : '' };
+  }
+  const e = err as Record<string, unknown>;
+  const name = typeof e.name === 'string' ? e.name : '';
+  const message = typeof e.message === 'string' ? e.message : '';
+  let status: number | undefined;
+  for (const key of ['status', 'statusCode']) {
+    const v = e[key];
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      status = v;
+      break;
+    }
+  }
+  if (status === undefined) {
+    const resp = e.response as { status?: unknown } | undefined;
+    if (resp && typeof resp.status === 'number' && Number.isFinite(resp.status)) {
+      status = resp.status;
+    }
+  }
+
+  let detail: string | undefined;
+  const errPayload = e.error;
+  if (errPayload && typeof errPayload === 'object') {
+    const msg = (errPayload as { message?: unknown }).message;
+    if (typeof msg === 'string' && msg.trim()) {
+      detail = msg.trim();
+    } else {
+      const inner = (errPayload as { error?: { message?: unknown } }).error;
+      if (inner && typeof inner.message === 'string' && inner.message.trim()) {
+        detail = inner.message.trim();
+      }
+    }
+  }
+  if (!detail && typeof e.body === 'string' && e.body.trim()) {
+    try {
+      const parsed = JSON.parse(e.body) as { error?: { message?: string } };
+      if (parsed && parsed.error && typeof parsed.error.message === 'string') {
+        detail = parsed.error.message.trim();
+      }
+    } catch {
+      // 본문이 JSON이 아니면 무시
+    }
+  }
+  if (detail && detail.length > 200) detail = `${detail.slice(0, 197)}…`;
+  return { name, message, status, detail };
+}
+
+function classifyGeminiError(err: unknown): GeminiDiscussionError {
+  if (err instanceof GeminiDiscussionError) return err;
+  const info = readRawError(err);
+  const hay = `${info.name} ${info.message} ${info.detail || ''}`.toUpperCase();
+
+  if (
+    info.name === 'APIUserAbortError' ||
+    info.name === 'AbortError' ||
+    info.name === 'RequestAbortedError' ||
+    hay.includes('ABORTED')
+  ) {
+    return new GeminiDiscussionError('aborted', '요청이 취소되었어요.', {
+      status: info.status,
+      detail: info.detail,
+    });
+  }
+  if (
+    info.status === 401 ||
+    info.status === 403 ||
+    /API[_ ]?KEY|UNAUTHENTICATED|PERMISSION_DENIED|UNAUTHORIZED|FORBIDDEN/.test(hay)
+  ) {
+    return new GeminiDiscussionError(
+      'auth',
+      'Gemini API 키가 올바르지 않거나 권한이 없어요. 설정에서 API 키를 확인해 주세요.',
+      { status: info.status, detail: info.detail }
+    );
+  }
+  if (
+    info.status === 429 ||
+    /RESOURCE_EXHAUSTED|RATE[_ ]?LIMIT|TOO MANY REQUESTS|QUOTA|사용 한도/.test(hay)
+  ) {
+    return new GeminiDiscussionError(
+      'rate_limit',
+      '요청이 너무 많거나 사용 한도를 넘었어요. 잠시 후 다시 시도해 주세요.',
+      { status: info.status, detail: info.detail }
+    );
+  }
+  if (info.status === 400 || /INVALID_ARGUMENT/.test(hay)) {
+    return new GeminiDiscussionError('invalid_request', 'AI 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.', {
+      status: info.status,
+      detail: info.detail,
+    });
+  }
+  if (typeof info.status === 'number' && info.status >= 500) {
+    return new GeminiDiscussionError(
+      'server',
+      'Gemini 서버가 잠시 바쁜 상태예요. 잠시 후 다시 시도해 주세요.',
+      { status: info.status, detail: info.detail }
+    );
+  }
+  if (info.status === 404 || info.status === 405) {
+    return new GeminiDiscussionError(
+      'invalid_request',
+      '지금 사용 중인 AI 모델을 찾을 수 없어요. 잠시 후 다시 시도해 주세요.',
+      { status: info.status, detail: info.detail }
+    );
+  }
+  if (/FAILED TO FETCH|NETWORK|CONNECTION|LOAD FAILED|TIMEOUT|시간 초과/.test(hay)) {
+    return new GeminiDiscussionError('network', '네트워크 연결을 확인한 뒤 다시 시도해 주세요.', {
+      status: info.status,
+      detail: info.detail || info.message || undefined,
+    });
+  }
+  if (hay.includes('EMPTY') || hay.includes('빈 응답')) {
+    return new GeminiDiscussionError('empty', 'Gemini가 빈 응답을 보냈어요. 다시 시도해 주세요.', {
+      status: info.status,
+      detail: info.detail,
+    });
+  }
+  return new GeminiDiscussionError('unknown', 'AI 응답을 받지 못했어요. 잠시 후 다시 시도해 주세요.', {
+    status: info.status,
+    detail: info.detail || info.message || undefined,
+  });
+}
+
+/** 오류를 화면에 보여 줄 짧은 안내로 번역한다. */
+export function describeGeminiError(err: unknown): {
+  kind: GeminiErrorKind;
+  message: string;
+  detail?: string;
+} {
+  const e = classifyGeminiError(err);
+  return { kind: e.kind, message: e.message, detail: e.detail };
+}
+
+function buildDiscussionInput(
+  book: ReadingBook,
+  history: AiChatMessage[],
+  userMessage: string,
+  options: { persona: AiPersona; spoilerFree: boolean }
+): { systemInstruction: string; input: string } {
+  const systemInstruction = buildSystemInstruction(book, options.persona, options.spoilerFree);
+  const audienceWord = getMediaType(book) === 'book' ? '독자' : '사용자';
+
+  // Build stateless transcript prompt so conversations work reliably across devices & resumed sessions
+  const transcript = history
+    .slice(-16)
+    .map((m) => `${m.role === 'user' ? audienceWord : 'AI 파트너'}: ${m.text}`)
+    .join('\n\n');
+
+  const input = transcript
+    ? `[이전 대화 내역]\n${transcript}\n\n[${audienceWord}의 새 메시지]\n${userMessage}`
+    : userMessage;
+
+  return { systemInstruction, input };
+}
+
+function buildDiscussionRequestOptions(signal?: AbortSignal): GoogleGenAIRequestOptions {
+  return {
+    signal,
+    // 오류(429·5xx 등)가 나면 SDK가 오래 조용히 재시도하지 않고 바로 오류 말풍선으로 안내한다.
+    retries: { strategy: 'none' },
+  };
+}
+
+interface StepLike {
+  type?: string;
+  content?: Array<{ type?: string; text?: string }>;
+}
+
+function extractModelOutputText(steps: readonly unknown[]): string {
+  const parts: string[] = [];
+  for (const raw of steps) {
+    const step = raw as StepLike | null;
+    if (!step || step.type !== 'model_output' || !Array.isArray(step.content)) continue;
+    for (const item of step.content) {
+      if (item && item.type === 'text' && typeof item.text === 'string') parts.push(item.text);
+    }
+  }
+  return parts.join('').trim();
+}
+
+function buildStreamEventError(error?: { code?: string; message?: string }): GeminiDiscussionError {
+  const code = (error?.code || '').toString().trim();
+  const message = (error?.message || '').toString().trim();
+  const hay = `${code} ${message}`.toUpperCase();
+  const detail = message || code || undefined;
+
+  if (/RESOURCE_EXHAUSTED|RATE[_ ]?LIMIT|TOO MANY REQUESTS|QUOTA|\b429\b/.test(hay)) {
+    return new GeminiDiscussionError(
+      'rate_limit',
+      '요청이 너무 많거나 사용 한도를 넘었어요. 잠시 후 다시 시도해 주세요.',
+      { detail }
+    );
+  }
+  if (/UNAUTHENTICATED|PERMISSION_DENIED|API[_ ]?KEY|UNAUTHORIZED|FORBIDDEN|\b401\b|\b403\b/.test(hay)) {
+    return new GeminiDiscussionError(
+      'auth',
+      'Gemini API 키가 올바르지 않거나 권한이 없어요. 설정에서 API 키를 확인해 주세요.',
+      { detail }
+    );
+  }
+  if (/INVALID_ARGUMENT|UNSUPPORTED|\b400\b/.test(hay)) {
+    return new GeminiDiscussionError('invalid_request', 'AI 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.', {
+      detail,
+    });
+  }
+  return new GeminiDiscussionError('server', 'Gemini가 답변을 만들다가 문제가 생겼어요. 다시 시도해 주세요.', {
+    detail,
+  });
+}
+
+async function runDiscussionStreamingAttempt(
+  ai: GoogleGenAI,
+  request: { systemInstruction: string; input: string },
+  config: DiscussionGenerationConfig,
+  options: BookDiscussionStreamOptions,
+  markTextReceived: () => void
+): Promise<string> {
+  options.onStageChange?.('thinking');
+
+  const stream = await ai.interactions.create(
+    {
+      model: GEMINI_MODEL,
+      system_instruction: request.systemInstruction,
+      input: request.input,
+      generation_config: config,
+      store: false,
+      stream: true,
+    },
+    buildDiscussionRequestOptions(options.signal)
+  );
+
+  let fullText = '';
+  let sawThoughtStage = false;
+
+  for await (const event of stream) {
+    if (options.signal?.aborted) break;
+    if (!event || typeof event !== 'object') continue;
+
+    switch (event.event_type) {
+      case 'step.start': {
+        if (event.step?.type === 'thought' && !sawThoughtStage && !fullText) {
+          sawThoughtStage = true;
+          options.onStageChange?.('thought');
+        }
+        break;
+      }
+      case 'step.delta': {
+        const delta = event.delta;
+        if (!delta) break;
+        if (delta.type === 'text' && typeof delta.text === 'string' && delta.text.length > 0) {
+          const isFirstText = fullText.length === 0;
+          fullText += delta.text;
+          if (isFirstText) {
+            markTextReceived();
+            options.onStageChange?.('streaming');
+          }
+          options.onTextDelta?.(delta.text, fullText);
+        } else if (delta.type === 'thought_summary' && !sawThoughtStage && !fullText) {
+          sawThoughtStage = true;
+          options.onStageChange?.('thought');
+        }
+        break;
+      }
+      case 'error': {
+        throw buildStreamEventError(event.error);
+      }
+      case 'interaction.completed': {
+        const status = event.interaction?.status;
+        if (status === 'failed' || status === 'cancelled' || status === 'budget_exceeded') {
+          throw new GeminiDiscussionError('server', 'Gemini 응답이 중간에 멈췄어요. 다시 시도해 주세요.', {
+            detail: status,
+          });
+        }
+        // 텍스트 델타 없이 최종 스텝에만 본문이 담겨 오는 경우를 대비한 안전장치
+        if (!fullText && status === 'completed' && Array.isArray(event.interaction?.steps)) {
+          const recovered = extractModelOutputText(event.interaction.steps);
+          if (recovered) {
+            fullText = recovered;
+            markTextReceived();
+            options.onStageChange?.('streaming');
+            options.onTextDelta?.(recovered, fullText);
+          }
+        }
+        break;
+      }
+      case 'interaction.status_update': {
+        const status = event.status;
+        if (status === 'failed' || status === 'cancelled' || status === 'budget_exceeded') {
+          throw new GeminiDiscussionError('server', 'Gemini 응답이 중간에 멈췄어요. 다시 시도해 주세요.', {
+            detail: status,
+          });
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  if (options.signal?.aborted) {
+    throw new GeminiDiscussionError('aborted', '요청이 취소되었어요.');
+  }
+
+  return fullText.trim();
+}
+
+async function runDiscussionNonStreamingAttempt(
+  ai: GoogleGenAI,
+  request: { systemInstruction: string; input: string },
+  config: DiscussionGenerationConfig | undefined,
+  options: BookDiscussionStreamOptions
+): Promise<string> {
+  const base = {
+    model: GEMINI_MODEL,
+    system_instruction: request.systemInstruction,
+    input: request.input,
+    store: false,
+  };
+  const interaction = config
+    ? await ai.interactions.create(
+        { ...base, generation_config: config },
+        buildDiscussionRequestOptions(options.signal)
+      )
+    : await ai.interactions.create(base, buildDiscussionRequestOptions(options.signal));
+  return (interaction.output_text || '').trim();
+}
+
+function isFallbackEligible(err: GeminiDiscussionError): boolean {
+  return err.kind === 'empty' || err.kind === 'invalid_request' || err.kind === 'server';
+}
+
+/**
+ * AI 토론 답변을 실시간 스트리밍으로 받는다.
+ * - stream: true 로 호출해 텍스트가 생성되는 즉시 onTextDelta 로 전달한다.
+ * - 스트리밍이 빈 응답·미지원 오류로 실패하면(취소·인증·한도·네트워크 오류 제외) 비스트리밍으로 1회 폴백한다.
+ * - thinking_level: 'low' 는 응답 지연을 줄이기 위한 설정이며, 서버가 지원하지 않아 400이 나면 빼고 다시 시도한다.
+ */
+export async function sendBookDiscussionMessageStream(
+  apiKey: string,
+  book: ReadingBook,
+  history: AiChatMessage[],
+  userMessage: string,
+  options: BookDiscussionStreamOptions
+): Promise<string> {
+  const ai = createClient(apiKey);
+  const { systemInstruction, input } = buildDiscussionInput(book, history, userMessage, options);
+  const request = { systemInstruction, input };
+
+  const streamingConfigs: DiscussionGenerationConfig[] = [
+    { max_output_tokens: DISCUSSION_MAX_OUTPUT_TOKENS, thinking_level: 'low' },
+    { max_output_tokens: DISCUSSION_MAX_OUTPUT_TOKENS },
+  ];
+
+  let streamedAnyText = false;
+  let streamFailure: GeminiDiscussionError | null = null;
+
+  for (let i = 0; i < streamingConfigs.length; i++) {
+    const config = streamingConfigs[i];
+    let textReceivedThisAttempt = false;
+    try {
+      const text = await runDiscussionStreamingAttempt(ai, request, config, options, () => {
+        textReceivedThisAttempt = true;
+        streamedAnyText = true;
+      });
+      if (text) return text;
+      streamFailure = new GeminiDiscussionError('empty', 'Gemini가 빈 응답을 보냈어요. 다시 시도해 주세요.');
+      break;
+    } catch (err) {
+      const failure = classifyGeminiError(err);
+      if (failure.kind === 'aborted' || options.signal?.aborted) throw failure;
+      streamFailure = failure;
+      // thinking_level 때문에 400이 났고 아직 글자가 오지 않았다면 thinking 옵션만 빼고 한 번 더 스트리밍 시도
+      if (i === 0 && config.thinking_level && failure.kind === 'invalid_request' && !textReceivedThisAttempt) {
+        continue;
+      }
+      break;
+    }
+  }
+
+  if (!streamFailure) {
+    throw new GeminiDiscussionError('unknown', 'AI 응답을 받지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
+
+  // 취소·인증·한도·네트워크 오류, 또는 이미 일부 글자가 온 뒤의 오류는 폴백하지 않고 바로 안내한다.
+  if (!isFallbackEligible(streamFailure) || options.signal?.aborted || streamedAnyText) {
+    throw streamFailure;
+  }
+
+  // 비스트리밍 1회 폴백: 같은 상한 설정으로 시도하고, 형식 오류가 나면 generation_config 없이 마지막 한 번 더 시도한다.
+  const fallbackConfigs: Array<DiscussionGenerationConfig | undefined> = [
+    { max_output_tokens: DISCUSSION_MAX_OUTPUT_TOKENS },
+    undefined,
+  ];
+  let fallbackFailure: GeminiDiscussionError | null = null;
+
+  for (let i = 0; i < fallbackConfigs.length; i++) {
+    const config = fallbackConfigs[i];
+    try {
+      const text = await runDiscussionNonStreamingAttempt(ai, request, config, options);
+      if (!text) {
+        fallbackFailure = new GeminiDiscussionError('empty', 'Gemini가 빈 응답을 보냈어요. 다시 시도해 주세요.');
+        break;
+      }
+      options.onStageChange?.('streaming');
+      options.onTextDelta?.(text, text);
+      return text;
+    } catch (err) {
+      const failure = classifyGeminiError(err);
+      if (failure.kind === 'aborted' || options.signal?.aborted) throw failure;
+      fallbackFailure = failure;
+      if (i === 0 && config && failure.kind === 'invalid_request') continue;
+      break;
+    }
+  }
+
+  throw fallbackFailure || streamFailure;
+}
+
 export async function sendBookDiscussionMessage(
   apiKey: string,
   book: ReadingBook,
@@ -256,23 +728,12 @@ export async function sendBookDiscussionMessage(
   }
 ): Promise<string> {
   const ai = createClient(apiKey);
-  const systemInstruction = buildSystemInstruction(book, options.persona, options.spoilerFree);
-  const audienceWord = getMediaType(book) === 'book' ? '독자' : '사용자';
-
-  // Build stateless transcript prompt so conversations work reliably across devices & resumed sessions
-  const transcript = history
-    .slice(-16)
-    .map((m) => `${m.role === 'user' ? audienceWord : 'AI 파트너'}: ${m.text}`)
-    .join('\n\n');
-
-  const combinedInput = transcript
-    ? `[이전 대화 내역]\n${transcript}\n\n[${audienceWord}의 새 메시지]\n${userMessage}`
-    : userMessage;
+  const { systemInstruction, input } = buildDiscussionInput(book, history, userMessage, options);
 
   const interaction = await ai.interactions.create({
     model: GEMINI_MODEL,
     system_instruction: systemInstruction,
-    input: combinedInput,
+    input,
     store: false,
   });
 

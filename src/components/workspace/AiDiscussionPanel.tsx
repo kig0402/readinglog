@@ -1,15 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   BookmarkCheck,
   ChevronDown,
   ChevronUp,
   Loader2,
   MessageSquarePlus,
+  RotateCcw,
   Send,
   Settings,
   Shield,
   ShieldOff,
   Sparkles,
+  Square,
   Trash2,
 } from 'lucide-react';
 import {
@@ -19,7 +22,12 @@ import {
   ReadingBook,
   ReadingSettings,
 } from '../../types/reading';
-import { sendBookDiscussionMessage, summarizeDiscussion } from '../../services/gemini';
+import {
+  describeGeminiError,
+  sendBookDiscussionMessageStream,
+  summarizeDiscussion,
+  type GeminiDiscussionStage,
+} from '../../services/gemini';
 import {
   capAiChatHistory,
   generateId,
@@ -39,6 +47,22 @@ interface AiDiscussionPanelProps {
   onDeleteAiLog: (logId: string) => void;
   onOpenSettings: () => void;
   onToast: (msg: string) => void;
+}
+
+/** 첫 응답(또는 완료)이 이 시간 안에 오지 않으면 기다리기를 멈춘다. */
+const FIRST_RESPONSE_TIMEOUT_MS = 45_000;
+
+interface ChatErrorState {
+  kind: string;
+  message: string;
+  detail?: string;
+  retryable: boolean;
+  /** 다시 시도 시 그대로 재전송할 사용자 질문 */
+  prompt: string;
+  /** 이미 대화 목록·저장에 들어가 있는 사용자 메시지 (중복 추가하지 않는다) */
+  userMsg: AiChatMessage;
+  /** 이번 질문 직전까지의 대화 내역 */
+  historyBefore: AiChatMessage[];
 }
 
 export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
@@ -68,9 +92,21 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
   const [savingSummary, setSavingSummary] = useState(false);
   const [activeLogId, setActiveLogId] = useState<string | null>(null);
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
+  // 스트리밍 UX 상태 (대화 내역 aiChatHistory 에는 저장하지 않는 임시 상태)
+  const [streamStage, setStreamStage] = useState<GeminiDiscussionStage>('thinking');
+  const [streamingText, setStreamingText] = useState('');
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [chatError, setChatError] = useState<ChatErrorState | null>(null);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const didInitialScrollRef = useRef(false);
+  const mountedRef = useRef(true);
+  const sendingRef = useRef(false);
+  const controllerRef = useRef<AbortController | null>(null);
+  const stopReasonRef = useRef<'user' | 'timeout' | 'unmount' | null>(null);
+  const streamingTextRef = useRef('');
+  const tickTimerRef = useRef<number | null>(null);
+  const firstResponseTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (messages.length === 0 && !sending) return;
@@ -80,6 +116,36 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
     });
     didInitialScrollRef.current = true;
   }, [messages.length, sending]);
+
+  // 스트리밍 중에는 글자가 늘어날 때마다 맨 아래로 따라간다.
+  useEffect(() => {
+    if (!sending) return;
+    chatEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+  }, [sending, streamStage, streamingText]);
+
+  useEffect(() => {
+    if (chatError) chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [chatError]);
+
+  // 탭 전환·화면 이탈로 창이 닫히면 진행 중인 스트림을 취소해 메모리 누수를 막는다.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (controllerRef.current) {
+        stopReasonRef.current = 'unmount';
+        controllerRef.current.abort();
+      }
+      if (tickTimerRef.current !== null) {
+        window.clearInterval(tickTimerRef.current);
+        tickTimerRef.current = null;
+      }
+      if (firstResponseTimerRef.current !== null) {
+        window.clearTimeout(firstResponseTimerRef.current);
+        firstResponseTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // 대화 내역·옵션을 작품 객체(localStorage 즉시 + 로그인 시 Firestore 동기화)에 영구 저장
   const persistChat = (
@@ -142,49 +208,202 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
                 '이 책의 내용을 내 일상에 적용해 볼 수 있는 핵심 질문을 만들어 줘.',
               ];
 
-  const handleSend = async (promptText?: string) => {
-    const text = (promptText ?? input).trim();
-    if (!text || sending) return;
+  const clearTickTimer = () => {
+    if (tickTimerRef.current !== null) {
+      window.clearInterval(tickTimerRef.current);
+      tickTimerRef.current = null;
+    }
+  };
+
+  const clearFirstResponseTimer = () => {
+    if (firstResponseTimerRef.current !== null) {
+      window.clearTimeout(firstResponseTimerRef.current);
+      firstResponseTimerRef.current = null;
+    }
+  };
+
+  const handleStop = () => {
+    if (!sendingRef.current) return;
+    if (stopReasonRef.current === null) {
+      stopReasonRef.current = 'user';
+      controllerRef.current?.abort();
+    }
+  };
+
+  /**
+   * 질문 하나를 스트리밍으로 보낸다.
+   * - existingUserMsg 가 없으면 새 사용자 메시지를 대화에 추가·저장한다.
+   * - existingUserMsg 가 있으면(오류 후 '다시 시도') 같은 사용자 메시지를 재사용해 중복을 만들지 않는다.
+   */
+  const runSend = async (text: string, historyBefore: AiChatMessage[], existingUserMsg?: AiChatMessage) => {
+    if (sendingRef.current) return;
     if (!settings.geminiApiKey.trim()) {
       onToast('설정에서 Gemini API 키를 먼저 입력해 주세요.');
       onOpenSettings();
       return;
     }
 
-    const userMsg: AiChatMessage = {
-      id: generateId('msg'),
-      role: 'user',
-      text,
-      timestamp: Date.now(),
-    };
-    const nextHistory = [...messages, userMsg];
-    setMessages(nextHistory);
-    persistChat(nextHistory);
-    setInput('');
+    const userMsg: AiChatMessage =
+      existingUserMsg ?? { id: generateId('msg'), role: 'user', text, timestamp: Date.now() };
+
+    if (!existingUserMsg) {
+      const nextMessages = [...historyBefore, userMsg];
+      setMessages(nextMessages);
+      persistChat(nextMessages);
+      setInput('');
+    }
+    setChatError(null);
+
+    sendingRef.current = true;
     setSending(true);
+    setStreamStage('thinking');
+    setStreamingText('');
+    streamingTextRef.current = '';
+    setElapsedSec(0);
+    stopReasonRef.current = null;
+
+    const startedAt = Date.now();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+
+    clearTickTimer();
+    clearFirstResponseTimer();
+    tickTimerRef.current = window.setInterval(() => {
+      if (mountedRef.current) setElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 250);
+    firstResponseTimerRef.current = window.setTimeout(() => {
+      if (stopReasonRef.current === null) {
+        stopReasonRef.current = 'timeout';
+        controller.abort();
+      }
+    }, FIRST_RESPONSE_TIMEOUT_MS);
 
     try {
-      const reply = await sendBookDiscussionMessage(
+      const reply = await sendBookDiscussionMessageStream(
         settings.geminiApiKey,
         book,
-        messages,
+        historyBefore,
         text,
-        { persona, spoilerFree }
+        {
+          persona,
+          spoilerFree,
+          signal: controller.signal,
+          onStageChange: (stage) => {
+            if (stage === 'streaming') clearFirstResponseTimer();
+            if (mountedRef.current) setStreamStage(stage);
+          },
+          onTextDelta: (_delta, fullText) => {
+            clearFirstResponseTimer();
+            streamingTextRef.current = fullText;
+            if (mountedRef.current) setStreamingText(fullText);
+          },
+        }
       );
+
+      const finalText = reply.trim();
+      if (!finalText) {
+        throw new Error('EMPTY_RESPONSE');
+      }
+
       const modelMsg: AiChatMessage = {
         id: generateId('msg'),
         role: 'model',
-        text: reply,
+        text: finalText,
         timestamp: Date.now(),
       };
-      const finalMessages = [...nextHistory, modelMsg];
-      setMessages(finalMessages);
+      const finalMessages = [...historyBefore, userMsg, modelMsg];
+      if (mountedRef.current) {
+        setMessages(finalMessages);
+        setChatError(null);
+      }
+      // 스트리밍 완료 시점에 한 번만 영구 저장한다.
       persistChat(finalMessages);
     } catch (err) {
-      onToast((err as Error).message || 'AI 응답 생성에 실패했습니다.');
+      const reason = stopReasonRef.current;
+      const partial = streamingTextRef.current.trim();
+
+      if (reason === 'user') {
+        if (partial) {
+          // 중지해도 이미 받은 텍스트는 버리지 않고 답변으로 저장한다.
+          const modelMsg: AiChatMessage = {
+            id: generateId('msg'),
+            role: 'model',
+            text: partial,
+            timestamp: Date.now(),
+          };
+          const finalMessages = [...historyBefore, userMsg, modelMsg];
+          if (mountedRef.current) {
+            setMessages(finalMessages);
+            setChatError(null);
+            onToast('응답을 중지했어요. 지금까지 받은 내용은 저장했어요.');
+          }
+          persistChat(finalMessages);
+        } else if (mountedRef.current) {
+          setChatError({
+            kind: 'stopped',
+            message: '응답을 받기 전에 중지했어요. 다시 시도하거나 새로 질문해 주세요.',
+            retryable: true,
+            prompt: text,
+            userMsg,
+            historyBefore,
+          });
+          onToast('응답을 중지했어요.');
+        }
+      } else if (reason === 'timeout') {
+        if (mountedRef.current) {
+          setChatError({
+            kind: 'timeout',
+            message:
+              '45초 안에 응답이 시작되지 않아 기다리기를 멈췄어요. 네트워크를 확인하거나 잠시 후 다시 시도해 주세요.',
+            retryable: true,
+            prompt: text,
+            userMsg,
+            historyBefore,
+          });
+          onToast('응답이 45초 넘게 없어 기다리기를 멈췄어요.');
+        }
+      } else if (reason === 'unmount') {
+        // 화면을 떠나며 취소된 경우: 아직 저장하지 않은 부분 응답은 버리고 조용히 종료한다.
+      } else {
+        const info = describeGeminiError(err);
+        if (mountedRef.current) {
+          setChatError({
+            kind: info.kind,
+            message: info.message,
+            detail: info.detail,
+            retryable: true,
+            prompt: text,
+            userMsg,
+            historyBefore,
+          });
+          onToast(info.message);
+        }
+      }
     } finally {
-      setSending(false);
+      clearTickTimer();
+      clearFirstResponseTimer();
+      controllerRef.current = null;
+      sendingRef.current = false;
+      streamingTextRef.current = '';
+      if (mountedRef.current) {
+        setSending(false);
+        setStreamingText('');
+        setElapsedSec(0);
+        setStreamStage('thinking');
+      }
     }
+  };
+
+  const handleSend = async (promptText?: string) => {
+    const text = (promptText ?? input).trim();
+    if (!text || sendingRef.current) return;
+    await runSend(text, messages);
+  };
+
+  const handleRetry = () => {
+    if (!chatError || sendingRef.current) return;
+    const { prompt, userMsg, historyBefore } = chatError;
+    void runSend(prompt, historyBefore, userMsg);
   };
 
   const handleSavePermanentLog = async () => {
@@ -237,6 +456,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
   };
 
   const handleLoadSavedLog = (log: ReadingAiLog) => {
+    if (sendingRef.current) return;
     const restored = normalizeAiChatHistory(log.messages);
     setMessages(restored);
     setPersona(log.persona);
@@ -247,7 +467,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
   };
 
   const handleNewChat = () => {
-    if (messages.length === 0) return;
+    if (messages.length === 0 || sendingRef.current) return;
     const ok = window.confirm(
       '이 작품의 AI 토론 대화 내역을 모두 지우고 새 대화를 시작할까요?\n\n' +
         '지운 대화는 되돌릴 수 없습니다.\n(요약 영구 저장한 AI 토론 기록은 그대로 남아 있어요.)'
@@ -350,9 +570,10 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
             {messages.length > 0 && (
               <button
                 type="button"
+                disabled={sending}
                 onClick={handleNewChat}
                 title="이 작품의 AI 토론 대화 내역을 모두 지우고 새 대화 시작"
-                className="px-2.5 py-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold flex items-center gap-1"
+                className="px-2.5 py-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold flex items-center gap-1 disabled:opacity-40"
               >
                 <MessageSquarePlus className="w-3 h-3" />대화 초기화
               </button>
@@ -360,7 +581,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
             {messages.length >= 2 && (
               <button
                 type="button"
-                disabled={savingSummary}
+                disabled={savingSummary || sending}
                 onClick={handleSavePermanentLog}
                 className="px-2.5 py-1 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white text-[11px] font-bold flex items-center gap-1 active:scale-95 transition"
               >
@@ -431,11 +652,89 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
             ))
           )}
 
-          {sending && (
+          {sending && streamStage !== 'streaming' && (
             <div className="flex justify-start">
-              <div className="px-3.5 py-2.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-xs text-zinc-500 flex items-center gap-2">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-600" />
-                기록을 읽고 답변을 정리하는 중…
+              <div className="px-3.5 py-2.5 rounded-2xl rounded-bl-md bg-white dark:bg-zinc-900 border border-violet-200/80 dark:border-violet-900/60 text-xs text-zinc-600 dark:text-zinc-300 flex items-center gap-2 shadow-sm">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-600 dark:text-violet-400 shrink-0" />
+                <span>
+                  {streamStage === 'thought' ? '생각을 정리하는 중…' : '생각하는 중…'}{' '}
+                  <span className="font-bold text-violet-600 dark:text-violet-400 tabular-nums">
+                    {elapsedSec}초
+                  </span>
+                </span>
+              </div>
+            </div>
+          )}
+
+          {sending && streamStage === 'streaming' && (
+            <div className="flex flex-col items-start">
+              <div className="max-w-[88%] px-3.5 py-2.5 rounded-2xl rounded-bl-md text-sm leading-relaxed whitespace-pre-wrap bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200">
+                {streamingText}
+                <span
+                  className="inline-block w-[2px] h-4 ml-0.5 align-text-bottom bg-violet-500 animate-pulse"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="mt-1 flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                <Loader2 className="w-3 h-3 animate-spin text-violet-600 dark:text-violet-400" />
+                <span>
+                  답변을 쓰는 중…{' '}
+                  <span className="font-semibold tabular-nums">{elapsedSec}초</span>
+                </span>
+              </div>
+            </div>
+          )}
+
+          {chatError && !sending && (
+            <div className="flex justify-start" role="alert">
+              <div
+                className={`max-w-[92%] px-3.5 py-3 rounded-2xl rounded-bl-md border text-xs leading-relaxed ${
+                  chatError.kind === 'stopped'
+                    ? 'bg-zinc-100 dark:bg-zinc-800/80 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200'
+                    : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300/80 dark:border-amber-800/70 text-amber-950 dark:text-amber-100'
+                }`}
+              >
+                <div className="flex items-start gap-2">
+                  <AlertCircle
+                    className={`w-4 h-4 shrink-0 mt-0.5 ${
+                      chatError.kind === 'stopped'
+                        ? 'text-zinc-500 dark:text-zinc-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                    }`}
+                  />
+                  <div className="min-w-0 space-y-2">
+                    <p className="font-semibold break-words">{chatError.message}</p>
+                    {chatError.detail && (
+                      <p className="text-[10px] leading-snug opacity-70 break-words">
+                        {chatError.detail}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {chatError.retryable && (
+                        <button
+                          type="button"
+                          onClick={handleRetry}
+                          className={`px-2.5 py-1.5 rounded-lg text-white font-bold flex items-center gap-1 active:scale-95 transition ${
+                            chatError.kind === 'stopped'
+                              ? 'bg-zinc-700 hover:bg-zinc-800 dark:bg-zinc-600 dark:hover:bg-zinc-500'
+                              : 'bg-amber-600 hover:bg-amber-700'
+                          }`}
+                        >
+                          <RotateCcw className="w-3 h-3" />다시 시도
+                        </button>
+                      )}
+                      {chatError.kind === 'auth' && (
+                        <button
+                          type="button"
+                          onClick={onOpenSettings}
+                          className="px-2.5 py-1.5 rounded-lg bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-100 font-bold flex items-center gap-1"
+                        >
+                          <Settings className="w-3 h-3" />설정 열기
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -467,14 +766,26 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
             }}
             className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm leading-snug resize-none min-h-[44px] max-h-28 overflow-y-auto focus:outline-none focus:ring-2 focus:ring-violet-500"
           />
-          <button
-            type="submit"
-            disabled={sending || !input.trim()}
-            className="w-11 h-11 rounded-2xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white shrink-0 flex items-center justify-center active:scale-95 transition"
-            aria-label="전송"
-          >
-            <Send className="w-4 h-4" />
-          </button>
+          {sending ? (
+            <button
+              type="button"
+              onClick={handleStop}
+              className="h-11 px-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white shrink-0 flex items-center justify-center gap-1.5 active:scale-95 transition text-xs font-bold"
+              aria-label="응답 중지"
+            >
+              <Square className="w-3.5 h-3.5 fill-current" />
+              응답 중지
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!input.trim()}
+              className="w-11 h-11 rounded-2xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white shrink-0 flex items-center justify-center active:scale-95 transition"
+              aria-label="전송"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          )}
         </form>
       </section>
 

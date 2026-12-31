@@ -119,6 +119,14 @@ export interface ReadingBook {
   review: string; // Literature: 나의 감상 / Non-fiction: 최종 전체 요약 & 감상 / Media: 최종 감상
   quotes: QuoteNote[];
 
+  // AI 토론 진행 중 대화 내역 (작품별 영구 저장 · 기존 문서 호환을 위해 모두 선택 필드)
+  // - aiChatHistory: 최근 대화 메시지(최대 100개 · 글자 수 상한 적용)
+  // - aiChatPersona / aiChatSpoilerFree: 마지막으로 쓰던 대화 옵션
+  aiChatHistory?: AiChatMessage[];
+  aiChatPersona?: AiPersona;
+  aiChatSpoilerFree?: boolean;
+  aiChatUpdatedAt?: number;
+
   createdAt: number;
   updatedAt: number;
 }

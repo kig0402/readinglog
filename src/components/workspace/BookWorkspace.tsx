@@ -481,9 +481,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         {/* Workspace Active Editor */}
         {section === 'ai' ? (
           <AiDiscussionPanel
+            key={book.id}
             book={book}
             bookAiLogs={bookAiLogs}
             settings={settings}
+            onUpdateBook={onUpdateBook}
             onSaveAiLog={onSaveAiLog}
             onDeleteAiLog={onDeleteAiLog}
             onOpenSettings={onOpenSettings}

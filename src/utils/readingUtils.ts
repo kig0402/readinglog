@@ -1,4 +1,6 @@
 import {
+  AiChatMessage,
+  AiPersona,
   BookStatus,
   EpisodeNote,
   MediaType,
@@ -209,6 +211,7 @@ export function normalizeSeasons(raw: unknown): TmdbSeasonSummary[] {
 export function normalizeBook(raw: ReadingBook): ReadingBook {
   const mediaType = normalizeMediaType(raw.mediaType);
   const status = normalizeStatus((raw as { status?: unknown }).status);
+  const aiChatPersona = (raw as { aiChatPersona?: unknown }).aiChatPersona;
   return {
     ...raw,
     mediaType,
@@ -226,7 +229,64 @@ export function normalizeBook(raw: ReadingBook): ReadingBook {
     seasons: normalizeSeasons(raw.seasons),
     overview: typeof raw.overview === 'string' ? raw.overview : '',
     releaseDate: typeof raw.releaseDate === 'string' ? raw.releaseDate : '',
+    // 대화 내역 필드가 없는 기존(레거시) 작품도 오류 없이 빈 배열로 정규화된다.
+    aiChatHistory: normalizeAiChatHistory((raw as { aiChatHistory?: unknown }).aiChatHistory),
+    aiChatPersona:
+      aiChatPersona === 'warm_partner' || aiChatPersona === 'sharp_questioner'
+        ? (aiChatPersona as AiPersona)
+        : undefined,
+    aiChatSpoilerFree:
+      typeof (raw as { aiChatSpoilerFree?: unknown }).aiChatSpoilerFree === 'boolean'
+        ? Boolean(raw.aiChatSpoilerFree)
+        : undefined,
+    aiChatUpdatedAt:
+      typeof (raw as { aiChatUpdatedAt?: unknown }).aiChatUpdatedAt === 'number' &&
+      Number.isFinite(raw.aiChatUpdatedAt)
+        ? (raw.aiChatUpdatedAt as number)
+        : undefined,
   };
+}
+
+/** 작품별 AI 토론 대화 내역 보관 상한 */
+export const AI_CHAT_HISTORY_LIMIT = 100;
+/** Firestore 문서 1MB 한도와 동기화 부담을 피하기 위한 전체 글자 수 상한(대략 360KB UTF-8 이하) */
+export const AI_CHAT_HISTORY_MAX_CHARS = 120000;
+
+/**
+ * AI 토론 대화 내역을 안전하게 정리한다.
+ * - 잘못된 항목은 버리고 role/text/timestamp 형태를 보정
+ * - 최근 AI_CHAT_HISTORY_LIMIT개 메시지만 유지
+ * - 전체 글자 수가 상한을 넘으면 오래된 메시지부터 덜어낸다
+ */
+export function capAiChatHistory(messages: AiChatMessage[]): AiChatMessage[] {
+  const list = (Array.isArray(messages) ? messages : []).slice(-AI_CHAT_HISTORY_LIMIT);
+  let totalChars = list.reduce((sum, m) => sum + (m.text?.length || 0), 0);
+  let start = 0;
+  while (totalChars > AI_CHAT_HISTORY_MAX_CHARS && start < list.length - 1) {
+    totalChars -= list[start].text?.length || 0;
+    start += 1;
+  }
+  return start > 0 ? list.slice(start) : list;
+}
+
+export function normalizeAiChatHistory(raw: unknown): AiChatMessage[] {
+  if (!Array.isArray(raw)) return [];
+  const cleaned: AiChatMessage[] = [];
+  raw.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return;
+    const rec = item as Partial<AiChatMessage>;
+    if (rec.role !== 'user' && rec.role !== 'model') return;
+    const text = typeof rec.text === 'string' ? rec.text : '';
+    if (!text.trim()) return;
+    cleaned.push({
+      id: typeof rec.id === 'string' && rec.id ? rec.id : `msg_legacy_${idx + 1}`,
+      role: rec.role,
+      text,
+      timestamp:
+        typeof rec.timestamp === 'number' && Number.isFinite(rec.timestamp) ? rec.timestamp : 0,
+    });
+  });
+  return capAiChatHistory(cleaned);
 }
 
 /** 문학 템플릿 중 '단편소설 모음집' 옵션이 켜진 도서인지 */

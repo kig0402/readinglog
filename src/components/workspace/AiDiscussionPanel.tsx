@@ -20,7 +20,13 @@ import {
   ReadingSettings,
 } from '../../types/reading';
 import { sendBookDiscussionMessage, summarizeDiscussion } from '../../services/gemini';
-import { generateId, getMediaType, isShortStoryBook } from '../../utils/readingUtils';
+import {
+  capAiChatHistory,
+  generateId,
+  getMediaType,
+  isShortStoryBook,
+  normalizeAiChatHistory,
+} from '../../utils/readingUtils';
 import { buildAiMessageDraftText } from '../../utils/harusayu';
 import { HarusayuSendButton } from '../common/HarusayuSendButton';
 
@@ -28,6 +34,7 @@ interface AiDiscussionPanelProps {
   book: ReadingBook;
   bookAiLogs: ReadingAiLog[];
   settings: ReadingSettings;
+  onUpdateBook: (bookId: string, patch: Partial<ReadingBook>) => void;
   onSaveAiLog: (log: ReadingAiLog) => void;
   onDeleteAiLog: (logId: string) => void;
   onOpenSettings: () => void;
@@ -38,17 +45,24 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
   book,
   bookAiLogs,
   settings,
+  onUpdateBook,
   onSaveAiLog,
   onDeleteAiLog,
   onOpenSettings,
   onToast,
 }) => {
   const mediaType = getMediaType(book);
-  const [persona, setPersona] = useState<AiPersona>(settings.defaultPersona || 'warm_partner');
-  const [spoilerFree, setSpoilerFree] = useState<boolean>(
-    book.status === 'completed' ? false : settings.defaultSpoilerFree
+  const [persona, setPersona] = useState<AiPersona>(
+    () => book.aiChatPersona || settings.defaultPersona || 'warm_partner'
   );
-  const [messages, setMessages] = useState<AiChatMessage[]>([]);
+  const [spoilerFree, setSpoilerFree] = useState<boolean>(() => {
+    if (typeof book.aiChatSpoilerFree === 'boolean') return book.aiChatSpoilerFree;
+    return book.status === 'completed' ? false : settings.defaultSpoilerFree;
+  });
+  // 창을 닫거나 탭을 오가도 이어지도록 작품 객체에 저장된 이전 대화를 즉시 복원한다.
+  const [messages, setMessages] = useState<AiChatMessage[]>(() =>
+    normalizeAiChatHistory(book.aiChatHistory)
+  );
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [savingSummary, setSavingSummary] = useState(false);
@@ -56,10 +70,40 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const didInitialScrollRef = useRef(false);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (messages.length === 0 && !sending) return;
+    chatEndRef.current?.scrollIntoView({
+      behavior: didInitialScrollRef.current ? 'smooth' : 'auto',
+      block: 'nearest',
+    });
+    didInitialScrollRef.current = true;
   }, [messages.length, sending]);
+
+  // 대화 내역·옵션을 작품 객체(localStorage 즉시 + 로그인 시 Firestore 동기화)에 영구 저장
+  const persistChat = (
+    nextMessages: AiChatMessage[],
+    opts?: { persona?: AiPersona; spoilerFree?: boolean }
+  ) => {
+    onUpdateBook(book.id, {
+      aiChatHistory: capAiChatHistory(nextMessages),
+      aiChatPersona: opts?.persona ?? persona,
+      aiChatSpoilerFree: opts?.spoilerFree ?? spoilerFree,
+      aiChatUpdatedAt: Date.now(),
+    });
+  };
+
+  const handleToggleSpoilerFree = () => {
+    const next = !spoilerFree;
+    setSpoilerFree(next);
+    persistChat(messages, { spoilerFree: next });
+  };
+
+  const handleSelectPersona = (next: AiPersona) => {
+    setPersona(next);
+    persistChat(messages, { persona: next });
+  };
 
   const quickPrompts =
     mediaType === 'movie'
@@ -115,6 +159,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
     };
     const nextHistory = [...messages, userMsg];
     setMessages(nextHistory);
+    persistChat(nextHistory);
     setInput('');
     setSending(true);
 
@@ -132,7 +177,9 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
         text: reply,
         timestamp: Date.now(),
       };
-      setMessages([...nextHistory, modelMsg]);
+      const finalMessages = [...nextHistory, modelMsg];
+      setMessages(finalMessages);
+      persistChat(finalMessages);
     } catch (err) {
       onToast((err as Error).message || 'AI 응답 생성에 실패했습니다.');
     } finally {
@@ -190,16 +237,26 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
   };
 
   const handleLoadSavedLog = (log: ReadingAiLog) => {
-    setMessages(log.messages);
+    const restored = normalizeAiChatHistory(log.messages);
+    setMessages(restored);
     setPersona(log.persona);
     setSpoilerFree(log.spoilerFree);
     setActiveLogId(log.id);
+    persistChat(restored, { persona: log.persona, spoilerFree: log.spoilerFree });
     onToast('저장된 토론을 불러왔어요. 이어서 대화할 수 있습니다.');
   };
 
   const handleNewChat = () => {
+    if (messages.length === 0) return;
+    const ok = window.confirm(
+      '이 작품의 AI 토론 대화 내역을 모두 지우고 새 대화를 시작할까요?\n\n' +
+        '지운 대화는 되돌릴 수 없습니다.\n(요약 영구 저장한 AI 토론 기록은 그대로 남아 있어요.)'
+    );
+    if (!ok) return;
     setMessages([]);
     setActiveLogId(null);
+    persistChat([]);
+    onToast('AI 토론 대화를 초기화했어요. 새 대화를 시작해 보세요.');
   };
 
   const sortedLogs = bookAiLogs.slice().sort((a, b) => b.createdAt - a.createdAt);
@@ -229,7 +286,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
 
           <button
             type="button"
-            onClick={() => setSpoilerFree((v) => !v)}
+            onClick={handleToggleSpoilerFree}
             className={`px-3 py-1.5 rounded-full text-xs font-extrabold transition shrink-0 ${
               spoilerFree
                 ? 'bg-emerald-600 text-white'
@@ -243,7 +300,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
         <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-zinc-100 dark:border-zinc-800">
           <button
             type="button"
-            onClick={() => setPersona('warm_partner')}
+            onClick={() => handleSelectPersona('warm_partner')}
             className={`py-2 px-2.5 rounded-xl text-xs font-bold transition ${
               persona === 'warm_partner'
                 ? 'bg-violet-600 text-white shadow-sm'
@@ -254,7 +311,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setPersona('sharp_questioner')}
+            onClick={() => handleSelectPersona('sharp_questioner')}
             className={`py-2 px-2.5 rounded-xl text-xs font-bold transition ${
               persona === 'sharp_questioner'
                 ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-sm'
@@ -294,9 +351,10 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
               <button
                 type="button"
                 onClick={handleNewChat}
-                className="px-2.5 py-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-[11px] font-semibold flex items-center gap-1"
+                title="이 작품의 AI 토론 대화 내역을 모두 지우고 새 대화 시작"
+                className="px-2.5 py-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold flex items-center gap-1"
               >
-                <MessageSquarePlus className="w-3 h-3" />새 대화
+                <MessageSquarePlus className="w-3 h-3" />대화 초기화
               </button>
             )}
             {messages.length >= 2 && (
@@ -316,6 +374,13 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
             )}
           </div>
         </div>
+
+        {/* Restored-history indicator */}
+        {messages.length > 0 && (
+          <div className="px-4 py-1.5 bg-violet-50/70 dark:bg-violet-950/30 border-b border-violet-100 dark:border-violet-900/40 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+            이전 대화 {messages.length}개 메시지가 이어지고 있어요 · 작품별 자동 저장됨
+          </div>
+        )}
 
         {/* Messages area */}
         <div className="p-3.5 space-y-3 max-h-[420px] overflow-y-auto bg-zinc-50/50 dark:bg-zinc-950/40">

@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   BookmarkCheck,
   ChevronDown,
   ChevronUp,
   Loader2,
+  Maximize2,
   MessageSquarePlus,
+  Minimize2,
   RotateCcw,
   Send,
   Settings,
@@ -37,6 +40,7 @@ import {
 } from '../../utils/readingUtils';
 import { buildAiMessageDraftText } from '../../utils/harusayu';
 import { HarusayuSendButton } from '../common/HarusayuSendButton';
+import { useBackLayer } from '../../hooks/useBackNavigation';
 
 interface AiDiscussionPanelProps {
   book: ReadingBook;
@@ -51,6 +55,9 @@ interface AiDiscussionPanelProps {
 
 /** 첫 응답(또는 완료)이 이 시간 안에 오지 않으면 기다리기를 멈춘다. */
 const FIRST_RESPONSE_TIMEOUT_MS = 45_000;
+
+/** 작품별 AI 토론 패널 접힘(최소화) 상태 저장 키 */
+const AI_PANEL_COLLAPSED_KEY = 'readinglog_ai_panel_collapsed_v1';
 
 interface ChatErrorState {
   kind: string;
@@ -97,6 +104,61 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
   const [streamingText, setStreamingText] = useState('');
   const [elapsedSec, setElapsedSec] = useState(0);
   const [chatError, setChatError] = useState<ChatErrorState | null>(null);
+  // 화면 모드: 기본 카드 / 접힘(최소화) / 전체화면. 세 상태 모두 같은 컴포넌트 안에서 전환한다.
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem(AI_PANEL_COLLAPSED_KEY);
+      const map = raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+      return Boolean(map && map[book.id]);
+    } catch {
+      return false;
+    }
+  });
+  const [fullscreen, setFullscreen] = useState(false);
+
+  const persistCollapsed = (next: boolean) => {
+    setCollapsed(next);
+    try {
+      const raw = localStorage.getItem(AI_PANEL_COLLAPSED_KEY);
+      const map = raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+      map[book.id] = next;
+      localStorage.setItem(AI_PANEL_COLLAPSED_KEY, JSON.stringify(map));
+    } catch {
+      // 저장소를 쓸 수 없는 환경에서는 이번 세션 상태만 유지
+    }
+  };
+
+  const openFullscreen = () => {
+    if (collapsed) persistCollapsed(false);
+    setFullscreen(true);
+  };
+  const closeFullscreen = () => setFullscreen(false);
+
+  // 안드로이드 뒤로가기(popstate)로는 워크스페이스를 나가지 않고 전체화면만 닫는다.
+  useBackLayer(fullscreen, closeFullscreen);
+
+  // 전체화면 동안 배경 스크롤을 잠그고, 닫히거나 언마운트되면 반드시 되돌린다.
+  useEffect(() => {
+    if (!fullscreen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+    };
+  }, [fullscreen]);
+
+  // Escape 키로도 전체화면만 닫는다.
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fullscreen]);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const didInitialScrollRef = useRef(false);
@@ -109,13 +171,16 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
   const firstResponseTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (collapsed || fullscreen) {
+      if (collapsed) return;
+    }
     if (messages.length === 0 && !sending) return;
     chatEndRef.current?.scrollIntoView({
-      behavior: didInitialScrollRef.current ? 'smooth' : 'auto',
+      behavior: didInitialScrollRef.current && !fullscreen ? 'smooth' : 'auto',
       block: 'nearest',
     });
     didInitialScrollRef.current = true;
-  }, [messages.length, sending]);
+  }, [messages.length, sending, fullscreen, collapsed]);
 
   // 스트리밍 중에는 글자가 늘어날 때마다 맨 아래로 따라간다.
   useEffect(() => {
@@ -481,6 +546,297 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
 
   const sortedLogs = bookAiLogs.slice().sort((a, b) => b.createdAt - a.createdAt);
 
+  /** 대화 목록·대기 말풍선·스트리밍·오류 말풍선 (기본 카드와 전체화면이 같은 상태를 그대로 그린다) */
+  const renderMessagesContent = () => (
+    <>
+      {messages.length === 0 ? (
+        <div className="space-y-2.5 py-2">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+            내가 작성한{' '}
+            {book.type === 'literature'
+              ? '등장인물·사건·줄거리·감상·밑줄'
+              : '챕터별 요약·단상·최종 요약·밑줄'}
+            을 AI가 먼저 읽고 대화를 시작합니다. 아래 추천 질문으로 시작해 보세요:
+          </p>
+          <div className="space-y-1.5">
+            {quickPrompts.map((qp, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => handleSend(qp)}
+                className="w-full text-left p-3 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-violet-400 text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed active:scale-[0.99] transition"
+              >
+                “{qp}”
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        messages.map((m) => (
+          <div
+            key={m.id}
+            className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
+          >
+            <div
+              className={`max-w-[88%] px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
+                m.role === 'user'
+                  ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 rounded-br-md'
+                  : 'bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-bl-md'
+              }`}
+            >
+              {m.text}
+            </div>
+            {m.role === 'model' && m.text.trim() && (
+              <HarusayuSendButton
+                text={buildAiMessageDraftText(book.title, m.text)}
+                className="mt-1"
+              />
+            )}
+          </div>
+        ))
+      )}
+
+      {sending && streamStage !== 'streaming' && (
+        <div className="flex justify-start">
+          <div className="px-3.5 py-2.5 rounded-2xl rounded-bl-md bg-white dark:bg-zinc-900 border border-violet-200/80 dark:border-violet-900/60 text-xs text-zinc-600 dark:text-zinc-300 flex items-center gap-2 shadow-sm">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-600 dark:text-violet-400 shrink-0" />
+            <span>
+              {streamStage === 'thought' ? '생각을 정리하는 중…' : '생각하는 중…'}{' '}
+              <span className="font-bold text-violet-600 dark:text-violet-400 tabular-nums">
+                {elapsedSec}초
+              </span>
+            </span>
+          </div>
+        </div>
+      )}
+
+      {sending && streamStage === 'streaming' && (
+        <div className="flex flex-col items-start">
+          <div className="max-w-[88%] px-3.5 py-2.5 rounded-2xl rounded-bl-md text-sm leading-relaxed whitespace-pre-wrap bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200">
+            {streamingText}
+            <span
+              className="inline-block w-[2px] h-4 ml-0.5 align-text-bottom bg-violet-500 animate-pulse"
+              aria-hidden="true"
+            />
+          </div>
+          <div className="mt-1 flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+            <Loader2 className="w-3 h-3 animate-spin text-violet-600 dark:text-violet-400" />
+            <span>
+              답변을 쓰는 중…{' '}
+              <span className="font-semibold tabular-nums">{elapsedSec}초</span>
+            </span>
+          </div>
+        </div>
+      )}
+
+      {chatError && !sending && (
+        <div className="flex justify-start" role="alert">
+          <div
+            className={`max-w-[92%] px-3.5 py-3 rounded-2xl rounded-bl-md border text-xs leading-relaxed ${
+              chatError.kind === 'stopped'
+                ? 'bg-zinc-100 dark:bg-zinc-800/80 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200'
+                : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300/80 dark:border-amber-800/70 text-amber-950 dark:text-amber-100'
+            }`}
+          >
+            <div className="flex items-start gap-2">
+              <AlertCircle
+                className={`w-4 h-4 shrink-0 mt-0.5 ${
+                  chatError.kind === 'stopped'
+                    ? 'text-zinc-500 dark:text-zinc-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                }`}
+              />
+              <div className="min-w-0 space-y-2">
+                <p className="font-semibold break-words">{chatError.message}</p>
+                {chatError.detail && (
+                  <p className="text-[10px] leading-snug opacity-70 break-words">
+                    {chatError.detail}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  {chatError.retryable && (
+                    <button
+                      type="button"
+                      onClick={handleRetry}
+                      className={`px-2.5 py-1.5 rounded-lg text-white font-bold flex items-center gap-1 active:scale-95 transition whitespace-nowrap ${
+                        chatError.kind === 'stopped'
+                          ? 'bg-zinc-700 hover:bg-zinc-800 dark:bg-zinc-600 dark:hover:bg-zinc-500'
+                          : 'bg-amber-600 hover:bg-amber-700'
+                      }`}
+                    >
+                      <RotateCcw className="w-3 h-3" />다시 시도
+                    </button>
+                  )}
+                  {chatError.kind === 'auth' && (
+                    <button
+                      type="button"
+                      onClick={onOpenSettings}
+                      className="px-2.5 py-1.5 rounded-lg bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-100 font-bold flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <Settings className="w-3 h-3" />설정 열기
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      <div ref={chatEndRef} />
+    </>
+  );
+
+  /** 하단 입력 바 (기본 카드와 전체화면에서 공통 사용) */
+  const renderInputForm = () => (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        handleSend();
+      }}
+      className="p-2.5 border-t border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center gap-2 shrink-0"
+    >
+      <textarea
+        value={input}
+        onChange={(e) => {
+          setInput(e.target.value);
+          e.target.style.height = 'auto';
+          e.target.style.height = `${Math.min(e.target.scrollHeight, 112)}px`;
+        }}
+        rows={1}
+        placeholder="생각이나 질문을 입력하세요"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            handleSend();
+          }
+        }}
+        className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm leading-snug resize-none min-h-[44px] max-h-28 overflow-y-auto focus:outline-none focus:ring-2 focus:ring-violet-500"
+      />
+      {sending ? (
+        <button
+          type="button"
+          onClick={handleStop}
+          className="h-11 px-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white shrink-0 flex items-center justify-center gap-1.5 active:scale-95 transition text-xs font-bold whitespace-nowrap"
+          aria-label="응답 중지"
+        >
+          <Square className="w-3.5 h-3.5 fill-current shrink-0" />
+          응답 중지
+        </button>
+      ) : (
+        <button
+          type="submit"
+          disabled={!input.trim()}
+          className="w-11 h-11 rounded-2xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white shrink-0 flex items-center justify-center active:scale-95 transition"
+          aria-label="전송"
+        >
+          <Send className="w-4 h-4" />
+        </button>
+      )}
+    </form>
+  );
+
+  // ===== 전체화면 모드 =====
+  // 같은 컴포넌트 상태(messages·streamingText·input·chatError)를 그대로 그리므로 전환해도 스트림이 끊기지 않는다.
+  if (fullscreen) {
+    return createPortal(
+      <div
+        className="fixed inset-0 z-50 flex flex-col bg-zinc-50 dark:bg-zinc-950 overscroll-contain"
+        style={{
+          height: '100dvh',
+          paddingTop: 'env(safe-area-inset-top)',
+          paddingBottom: 'env(safe-area-inset-bottom)',
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label="AI 작품 토론 전체화면"
+      >
+        {/* 전체화면 헤더: 1행 작품 제목 + 축소 / 2행 스포일러 칩·초기화·요약 저장 */}
+        <header className="shrink-0 bg-white dark:bg-zinc-900 border-b border-zinc-200/80 dark:border-zinc-800 px-3 py-2 space-y-1.5">
+          <div className="flex items-center gap-2 flex-nowrap">
+            <div className="flex items-center gap-1.5 flex-1 min-w-0">
+              <Sparkles size={15} className="shrink-0 text-violet-600 dark:text-violet-400" />
+              <h3 className="text-[14px] font-bold text-zinc-900 dark:text-zinc-100 truncate min-w-0">
+                {book.title}
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={closeFullscreen}
+              aria-label="축소"
+              title="기본 화면으로 축소"
+              className="h-8 px-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-[12px] font-bold flex items-center gap-1 shrink-0 whitespace-nowrap active:scale-95 transition"
+            >
+              <Minimize2 size={14} className="shrink-0" />
+              축소
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleToggleSpoilerFree}
+              aria-label="스포일러 방지 모드 전환"
+              aria-pressed={spoilerFree}
+              className={`h-7 px-2 rounded-full text-[11px] font-extrabold transition flex items-center gap-1 shrink-0 whitespace-nowrap ${
+                spoilerFree
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+              }`}
+            >
+              {spoilerFree ? (
+                <Shield size={12} className="shrink-0" />
+              ) : (
+                <ShieldOff size={12} className="shrink-0" />
+              )}
+              스포일러 {spoilerFree ? 'ON' : 'OFF'}
+            </button>
+            {messages.length > 0 && (
+              <button
+                type="button"
+                disabled={sending}
+                onClick={handleNewChat}
+                aria-label="대화 초기화"
+                title="이 작품의 AI 토론 대화 내역을 모두 지우고 새 대화 시작"
+                className="h-7 px-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold flex items-center gap-1 disabled:opacity-40 shrink-0 whitespace-nowrap"
+              >
+                <MessageSquarePlus size={12} className="shrink-0" />
+                초기화
+              </button>
+            )}
+            {messages.length >= 2 && (
+              <button
+                type="button"
+                disabled={savingSummary || sending}
+                onClick={handleSavePermanentLog}
+                aria-label="요약 영구 저장"
+                className="h-7 px-2 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white text-[11px] font-bold flex items-center gap-1 active:scale-95 transition shrink-0 whitespace-nowrap"
+              >
+                {savingSummary ? (
+                  <Loader2 size={12} className="animate-spin shrink-0" />
+                ) : (
+                  <BookmarkCheck size={12} className="shrink-0" />
+                )}
+                요약 저장
+              </button>
+            )}
+          </div>
+        </header>
+
+        {messages.length > 0 && (
+          <div className="shrink-0 px-3 py-1 bg-violet-50/70 dark:bg-violet-950/30 border-b border-violet-100 dark:border-violet-900/40 text-[11px] font-semibold text-violet-700 dark:text-violet-300 whitespace-nowrap overflow-hidden text-ellipsis">
+            이전 대화 {messages.length}개 메시지가 이어지고 있어요 · 작품별 자동 저장됨
+          </div>
+        )}
+
+        <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3 bg-zinc-50/50 dark:bg-zinc-950/40">
+          {renderMessagesContent()}
+        </div>
+
+        {renderInputForm()}
+      </div>,
+      document.body
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Options Card: Spoiler-Free + Persona */}
@@ -557,237 +913,142 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
         )}
       </section>
 
-      {/* Active Chat Box */}
-      <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 overflow-hidden flex flex-col">
-        <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-            <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-              {book.type === 'literature' ? 'AI 작품 토론' : 'AI 종합 검토 & 토론'}
-            </h3>
-          </div>
-          <div className="flex items-center gap-1.5">
-            {messages.length > 0 && (
-              <button
-                type="button"
-                disabled={sending}
-                onClick={handleNewChat}
-                title="이 작품의 AI 토론 대화 내역을 모두 지우고 새 대화 시작"
-                className="px-2.5 py-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold flex items-center gap-1 disabled:opacity-40"
-              >
-                <MessageSquarePlus className="w-3 h-3" />대화 초기화
-              </button>
-            )}
-            {messages.length >= 2 && (
-              <button
-                type="button"
-                disabled={savingSummary || sending}
-                onClick={handleSavePermanentLog}
-                className="px-2.5 py-1 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white text-[11px] font-bold flex items-center gap-1 active:scale-95 transition"
-              >
-                {savingSummary ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <BookmarkCheck className="w-3 h-3" />
-                )}
-                요약 영구 저장
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Restored-history indicator */}
-        {messages.length > 0 && (
-          <div className="px-4 py-1.5 bg-violet-50/70 dark:bg-violet-950/30 border-b border-violet-100 dark:border-violet-900/40 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
-            이전 대화 {messages.length}개 메시지가 이어지고 있어요 · 작품별 자동 저장됨
-          </div>
-        )}
-
-        {/* Messages area */}
-        <div className="p-3.5 space-y-3 max-h-[420px] overflow-y-auto bg-zinc-50/50 dark:bg-zinc-950/40">
-          {messages.length === 0 ? (
-            <div className="space-y-2.5 py-2">
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                내가 작성한{' '}
-                {book.type === 'literature'
-                  ? '등장인물·사건·줄거리·감상·밑줄'
-                  : '챕터별 요약·단상·최종 요약·밑줄'}
-                을 AI가 먼저 읽고 대화를 시작합니다. 아래 추천 질문으로 시작해 보세요:
-              </p>
-              <div className="space-y-1.5">
-                {quickPrompts.map((qp, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => handleSend(qp)}
-                    className="w-full text-left p-3 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-violet-400 text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed active:scale-[0.99] transition"
-                  >
-                    “{qp}”
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            messages.map((m) => (
-              <div
-                key={m.id}
-                className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
-              >
-                <div
-                  className={`max-w-[88%] px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
-                    m.role === 'user'
-                      ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 rounded-br-md'
-                      : 'bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-bl-md'
-                  }`}
-                >
-                  {m.text}
-                </div>
-                {m.role === 'model' && m.text.trim() && (
-                  <HarusayuSendButton
-                    text={buildAiMessageDraftText(book.title, m.text)}
-                    className="mt-1"
-                  />
-                )}
-              </div>
-            ))
-          )}
-
-          {sending && streamStage !== 'streaming' && (
-            <div className="flex justify-start">
-              <div className="px-3.5 py-2.5 rounded-2xl rounded-bl-md bg-white dark:bg-zinc-900 border border-violet-200/80 dark:border-violet-900/60 text-xs text-zinc-600 dark:text-zinc-300 flex items-center gap-2 shadow-sm">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-600 dark:text-violet-400 shrink-0" />
-                <span>
-                  {streamStage === 'thought' ? '생각을 정리하는 중…' : '생각하는 중…'}{' '}
-                  <span className="font-bold text-violet-600 dark:text-violet-400 tabular-nums">
-                    {elapsedSec}초
-                  </span>
-                </span>
-              </div>
-            </div>
-          )}
-
-          {sending && streamStage === 'streaming' && (
-            <div className="flex flex-col items-start">
-              <div className="max-w-[88%] px-3.5 py-2.5 rounded-2xl rounded-bl-md text-sm leading-relaxed whitespace-pre-wrap bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200">
-                {streamingText}
-                <span
-                  className="inline-block w-[2px] h-4 ml-0.5 align-text-bottom bg-violet-500 animate-pulse"
-                  aria-hidden="true"
-                />
-              </div>
-              <div className="mt-1 flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                <Loader2 className="w-3 h-3 animate-spin text-violet-600 dark:text-violet-400" />
-                <span>
-                  답변을 쓰는 중…{' '}
-                  <span className="font-semibold tabular-nums">{elapsedSec}초</span>
-                </span>
-              </div>
-            </div>
-          )}
-
-          {chatError && !sending && (
-            <div className="flex justify-start" role="alert">
-              <div
-                className={`max-w-[92%] px-3.5 py-3 rounded-2xl rounded-bl-md border text-xs leading-relaxed ${
-                  chatError.kind === 'stopped'
-                    ? 'bg-zinc-100 dark:bg-zinc-800/80 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200'
-                    : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300/80 dark:border-amber-800/70 text-amber-950 dark:text-amber-100'
-                }`}
-              >
-                <div className="flex items-start gap-2">
-                  <AlertCircle
-                    className={`w-4 h-4 shrink-0 mt-0.5 ${
-                      chatError.kind === 'stopped'
-                        ? 'text-zinc-500 dark:text-zinc-400'
-                        : 'text-amber-600 dark:text-amber-400'
-                    }`}
-                  />
-                  <div className="min-w-0 space-y-2">
-                    <p className="font-semibold break-words">{chatError.message}</p>
-                    {chatError.detail && (
-                      <p className="text-[10px] leading-snug opacity-70 break-words">
-                        {chatError.detail}
-                      </p>
-                    )}
-                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      {chatError.retryable && (
-                        <button
-                          type="button"
-                          onClick={handleRetry}
-                          className={`px-2.5 py-1.5 rounded-lg text-white font-bold flex items-center gap-1 active:scale-95 transition ${
-                            chatError.kind === 'stopped'
-                              ? 'bg-zinc-700 hover:bg-zinc-800 dark:bg-zinc-600 dark:hover:bg-zinc-500'
-                              : 'bg-amber-600 hover:bg-amber-700'
-                          }`}
-                        >
-                          <RotateCcw className="w-3 h-3" />다시 시도
-                        </button>
-                      )}
-                      {chatError.kind === 'auth' && (
-                        <button
-                          type="button"
-                          onClick={onOpenSettings}
-                          className="px-2.5 py-1.5 rounded-lg bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-100 font-bold flex items-center gap-1"
-                        >
-                          <Settings className="w-3 h-3" />설정 열기
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-          <div ref={chatEndRef} />
-        </div>
-
-        {/* Input bar */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSend();
-          }}
-          className="p-2.5 border-t border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center gap-2"
+      {/* Active Chat Box: 접힘(최소화) 또는 기본 카드 */}
+      {collapsed ? (
+        <section
+          id="ai-discussion-collapsed"
+          className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 overflow-hidden"
         >
-          <textarea
-            value={input}
-            onChange={(e) => {
-              setInput(e.target.value);
-              e.target.style.height = 'auto';
-              e.target.style.height = `${Math.min(e.target.scrollHeight, 112)}px`;
-            }}
-            rows={1}
-            placeholder="생각이나 질문을 입력하세요"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                handleSend();
-              }
-            }}
-            className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm leading-snug resize-none min-h-[44px] max-h-28 overflow-y-auto focus:outline-none focus:ring-2 focus:ring-violet-500"
-          />
-          {sending ? (
-            <button
-              type="button"
-              onClick={handleStop}
-              className="h-11 px-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white shrink-0 flex items-center justify-center gap-1.5 active:scale-95 transition text-xs font-bold"
-              aria-label="응답 중지"
-            >
-              <Square className="w-3.5 h-3.5 fill-current" />
-              응답 중지
-            </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={!input.trim()}
-              className="w-11 h-11 rounded-2xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white shrink-0 flex items-center justify-center active:scale-95 transition"
-              aria-label="전송"
-            >
-              <Send className="w-4 h-4" />
-            </button>
+          <div className="px-2.5 py-1.5 flex items-center justify-between gap-1 flex-nowrap">
+            <div className="flex items-center gap-1 min-w-0 flex-nowrap">
+              <Sparkles size={13} className="shrink-0 text-violet-600 dark:text-violet-400" />
+              <h3 className="text-[13px] font-bold text-zinc-900 dark:text-zinc-100 whitespace-nowrap shrink-0">
+                AI 작품 토론
+              </h3>
+              {messages.length > 0 && (
+                <span
+                  className="text-[10px] font-bold px-1 py-0.5 rounded-full bg-violet-100 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 whitespace-nowrap shrink-0 leading-none"
+                  aria-label={`대화 ${messages.length}개 메시지`}
+                >
+                  {messages.length}
+                </span>
+              )}
+              {sending && (
+                <span
+                  className="flex items-center gap-0.5 text-[9px] font-semibold text-violet-600 dark:text-violet-400 whitespace-nowrap shrink-0 tabular-nums"
+                  aria-live="polite"
+                >
+                  <Loader2 size={11} className="animate-spin shrink-0" />
+                  {elapsedSec}초
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => persistCollapsed(false)}
+                aria-label="펼치기"
+                aria-expanded={false}
+                title="AI 토론 펼치기"
+                className="h-8 px-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-[10px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition"
+              >
+                <ChevronDown size={12} className="shrink-0" />
+                펼치기
+              </button>
+              <button
+                type="button"
+                onClick={openFullscreen}
+                aria-label="전체화면"
+                title="전체화면으로 대화"
+                className="h-8 px-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-[10px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition"
+              >
+                <Maximize2 size={12} className="shrink-0" />
+                전체화면
+              </button>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 overflow-hidden flex flex-col">
+          {/* 카드 헤더: 1행 제목 + 접기·전체화면 / 2행 대화 초기화·요약 영구 저장 */}
+          <div className="px-3 py-2.5 border-b border-zinc-100 dark:border-zinc-800 space-y-1.5">
+            <div className="flex items-center justify-between gap-2 flex-nowrap">
+              <div className="flex items-center gap-1.5 min-w-0 flex-nowrap">
+                <Sparkles size={15} className="shrink-0 text-violet-600 dark:text-violet-400" />
+                <h3 className="text-[14px] font-bold text-zinc-900 dark:text-zinc-100 whitespace-nowrap shrink-0">
+                  {book.type === 'literature' ? 'AI 작품 토론' : 'AI 종합 검토 & 토론'}
+                </h3>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => persistCollapsed(true)}
+                  aria-label="접기"
+                  aria-expanded={true}
+                  title="최소화해서 접기"
+                  className="h-8 px-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition"
+                >
+                  <ChevronUp size={14} className="shrink-0" />
+                  접기
+                </button>
+                <button
+                  type="button"
+                  onClick={openFullscreen}
+                  aria-label="전체화면"
+                  title="전체화면으로 대화"
+                  className="h-8 px-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition"
+                >
+                  <Maximize2 size={13} className="shrink-0" />
+                  전체화면
+                </button>
+              </div>
+            </div>
+            {messages.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={handleNewChat}
+                  title="이 작품의 AI 토론 대화 내역을 모두 지우고 새 대화 시작"
+                  className="h-7 px-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold flex items-center gap-1 disabled:opacity-40 whitespace-nowrap shrink-0"
+                >
+                  <MessageSquarePlus size={12} className="shrink-0" />대화 초기화
+                </button>
+                {messages.length >= 2 && (
+                  <button
+                    type="button"
+                    disabled={savingSummary || sending}
+                    onClick={handleSavePermanentLog}
+                    className="h-7 px-2 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white text-[11px] font-bold flex items-center gap-1 active:scale-95 transition whitespace-nowrap shrink-0"
+                  >
+                    {savingSummary ? (
+                      <Loader2 size={12} className="animate-spin shrink-0" />
+                    ) : (
+                      <BookmarkCheck size={12} className="shrink-0" />
+                    )}
+                    요약 영구 저장
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Restored-history indicator */}
+          {messages.length > 0 && (
+            <div className="px-4 py-1.5 bg-violet-50/70 dark:bg-violet-950/30 border-b border-violet-100 dark:border-violet-900/40 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+              이전 대화 {messages.length}개 메시지가 이어지고 있어요 · 작품별 자동 저장됨
+            </div>
           )}
-        </form>
-      </section>
+
+          {/* Messages area */}
+          <div className="p-3.5 space-y-3 max-h-[420px] overflow-y-auto bg-zinc-50/50 dark:bg-zinc-950/40">
+            {renderMessagesContent()}
+          </div>
+
+          {/* Input bar */}
+          {renderInputForm()}
+        </section>
+      )}
 
       {/* Permanently Saved AI Discussion Logs */}
       <section className="space-y-2.5">

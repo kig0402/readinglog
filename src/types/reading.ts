@@ -264,6 +264,8 @@ declare global {
       httpGet?: (url: string, callbackId: string) => void;
       httpGetWithHeaders?: (url: string, headersJson: string, callbackId: string) => void;
       saveTextFile?: (filename: string, mimeType: string, content: string) => boolean;
+      /** 새 APK: Download/<folder>/<fileName> 덮어쓰기 JSON 백업 저장 (매월 1일 자동 백업용) */
+      saveBackupJSON?: (folder: string, fileName: string, content: string) => boolean;
       setSystemTheme?: (isDark: boolean, bgHex: string) => void;
       isNativeApp?: () => boolean;
       /** 새 APK: 왓챠피디아 전용 최상위 네이티브 WebView(로그인 쿠키 유지) 사용 가능 여부 */

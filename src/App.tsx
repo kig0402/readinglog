@@ -21,6 +21,20 @@ import { SettingsSheet } from './components/settings/SettingsSheet';
 import { SearchSheet } from './components/common/SearchSheet';
 import { BackNavProvider, useBackNavController } from './hooks/useBackNavigation';
 import { getMediaActionLabels, getMediaType } from './utils/readingUtils';
+import {
+  AUTO_BACKUP_FILE,
+  AUTO_BACKUP_PATH,
+  AutoBackupState,
+  buildAutoBackupJson,
+  currentSeoulMonth,
+  downloadAutoBackupInBrowser,
+  hasBackupRecords,
+  loadAutoBackupState,
+  markAutoBackupDone,
+  nativeAutoBackupBridge,
+  saveAutoBackupEnabled,
+  writeAutoBackupNative,
+} from './services/autoBackup';
 
 /** visualViewport 높이가 이만큼 이상 줄면 소프트 키보드가 올라온 것으로 본다 (주소창 변화는 이보다 작다) */
 const KEYBOARD_MIN_HEIGHT_PX = 120;
@@ -146,6 +160,92 @@ export default function App() {
     const t = window.setTimeout(() => setToast(''), 2800);
     return () => window.clearTimeout(t);
   }, [toast]);
+
+  // ---- 매월 1일 자동 JSON 덮어쓰기 백업 ----
+  const [autoBackup, setAutoBackup] = useState<AutoBackupState>(() => loadAutoBackupState());
+  const autoBackupTryRef = useRef('');
+  const [foregroundTick, setForegroundTick] = useState(0);
+
+  // 앱이 다시 포그라운드로 돌아올 때마다 자동 백업 조건을 다시 확인
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setForegroundTick((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
+
+  // 로그인/초기 데이터 로드가 끝나고 실제 기록이 1건 이상일 때만 실행.
+  // 성공 시에만 lastAutoBackupMonth 저장 + 은은한 토스트.
+  const tryAutoBackup = useCallback(
+    ({ resetAttempt = false }: { resetAttempt?: boolean } = {}) => {
+      if (!store.dataReady) return false;
+      const ym = currentSeoulMonth();
+      const st = loadAutoBackupState();
+      if (!st.enabled) return false;
+      if (st.lastMonth === ym) return false;
+      if (!nativeAutoBackupBridge()) return false;
+      if (!hasBackupRecords(store.books)) return false;
+      if (!resetAttempt && autoBackupTryRef.current === ym) return false;
+      autoBackupTryRef.current = ym;
+      const json = buildAutoBackupJson(store.books, store.aiLogs, store.settings);
+      if (!writeAutoBackupNative(json)) return false;
+      setAutoBackup(markAutoBackupDone(ym, new Date().toISOString()));
+      showToast(`매월 1일 자동 백업 완료 · ${AUTO_BACKUP_PATH}`);
+      return true;
+    },
+    [store.dataReady, store.books, store.aiLogs, store.settings, showToast]
+  );
+
+  useEffect(() => {
+    tryAutoBackup();
+  }, [tryAutoBackup, autoBackup.enabled, foregroundTick]);
+
+  const handleToggleAutoBackup = useCallback(
+    (enabled: boolean) => {
+      const nextEnabled = Boolean(enabled);
+      saveAutoBackupEnabled(nextEnabled);
+      setAutoBackup((prev) => ({ ...prev, enabled: nextEnabled }));
+      if (!nextEnabled) {
+        showToast('매월 1일 자동 백업을 껐어요');
+        return;
+      }
+      autoBackupTryRef.current = '';
+      if (tryAutoBackup({ resetAttempt: true })) return;
+      const st = loadAutoBackupState();
+      if (st.lastMonth === currentSeoulMonth()) {
+        showToast('매월 1일 자동 백업을 켰어요 · 이번 달 자동 백업은 이미 끝났어요');
+      } else if (!nativeAutoBackupBridge()) {
+        showToast('매월 1일 자동 백업을 켰어요 · Android 앱에서 자동 저장돼요');
+      } else if (!hasBackupRecords(store.books)) {
+        showToast('매월 1일 자동 백업을 켰어요 · 기록이 생기면 이번 달 첫 실행 때 백업해요');
+      } else if (!store.dataReady) {
+        showToast('매월 1일 자동 백업을 켰어요 · 데이터를 불러오면 자동으로 백업해요');
+      } else {
+        showToast('자동 백업을 저장하지 못했어요 · 저장 공간을 확인해 주세요');
+      }
+    },
+    [tryAutoBackup, store.books, store.dataReady, showToast]
+  );
+
+  // 수동 1탭: 지금 바로 JSON 덮어쓰기 백업 (브라우저/구 APK는 일반 다운로드 폴백)
+  const handleManualOverwriteBackup = useCallback(() => {
+    if (!hasBackupRecords(store.books)) {
+      showToast('백업할 기록이 없어요');
+      return;
+    }
+    const json = buildAutoBackupJson(store.books, store.aiLogs, store.settings);
+    if (nativeAutoBackupBridge()) {
+      if (writeAutoBackupNative(json)) {
+        showToast(`JSON 덮어쓰기 백업 완료 · ${AUTO_BACKUP_PATH}`);
+      } else {
+        showToast('백업 파일을 저장하지 못했어요 · 저장 공간을 확인해 주세요');
+      }
+      return;
+    }
+    downloadAutoBackupInBrowser(AUTO_BACKUP_FILE, json);
+    showToast(`백업 파일 다운로드됨: ${AUTO_BACKUP_FILE}`);
+  }, [store.books, store.aiLogs, store.settings, showToast]);
 
   // ---- History-backed navigation (Android back gesture / browser back) ----
   // Priority when swiping back: top-most modal/sheet -> workspace sub view ->
@@ -600,11 +700,19 @@ export default function App() {
         onRestoreBackup={store.restoreBackup}
         onForceSync={store.forceSyncCloud}
         onToast={showToast}
+        autoBackup={autoBackup}
+        onToggleAutoBackup={handleToggleAutoBackup}
+        onManualOverwriteBackup={handleManualOverwriteBackup}
       />
 
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed left-1/2 -translate-x-1/2 bottom-[calc(5.2rem+var(--sab))] z-50 w-[calc(100%-2rem)] max-w-sm pointer-events-none animate-fade-in">
+        <div
+          className="fixed left-1/2 -translate-x-1/2 bottom-[calc(5.2rem+var(--sab))] z-50 w-[calc(100%-2rem)] max-w-sm pointer-events-none animate-fade-in"
+          data-testid="app-toast"
+          role="status"
+          aria-live="polite"
+        >
           <div className="px-4 py-3 rounded-2xl bg-stone-900/95 dark:bg-zinc-100/95 text-white dark:text-zinc-900 text-xs font-semibold text-center shadow-xl">
             {toast}
           </div>

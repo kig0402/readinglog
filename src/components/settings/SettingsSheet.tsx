@@ -36,6 +36,13 @@ import { testYes24ApiKey } from '../../services/bookSearch';
 import { testGeminiApiKey } from '../../services/gemini';
 import { testTmdbApiKey } from '../../services/tmdb';
 import { exportReadingBackup, parseBackupJson } from '../../services/backup';
+import {
+  AUTO_BACKUP_FILE,
+  AUTO_BACKUP_FOLDER,
+  AUTO_BACKUP_PATH,
+  AutoBackupState,
+  formatAutoBackupTime,
+} from '../../services/autoBackup';
 import { SyncStatus } from '../../hooks/useReadingStore';
 import { useBackLayer } from '../../hooks/useBackNavigation';
 import { BottomSheet } from '../layout/BottomSheet';
@@ -53,6 +60,9 @@ interface SettingsSheetProps {
   onRestoreBackup: (payload: ReadingBackupPayload, mode: 'merge' | 'replace') => Promise<void>;
   onForceSync: () => Promise<void>;
   onToast: (msg: string) => void;
+  autoBackup: AutoBackupState;
+  onToggleAutoBackup: (enabled: boolean) => void;
+  onManualOverwriteBackup: () => void;
 }
 
 export const SettingsSheet: React.FC<SettingsSheetProps> = ({
@@ -68,6 +78,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onRestoreBackup,
   onForceSync,
   onToast,
+  autoBackup,
+  onToggleAutoBackup,
+  onManualOverwriteBackup,
 }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -824,6 +837,62 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               onChange={handleBackupFileSelected}
               className="hidden"
             />
+          </div>
+
+          {/* 매월 1일 자동 JSON 덮어쓰기 백업 */}
+          <div
+            className="rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3 space-y-2.5"
+            data-testid="auto-backup-panel"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                  매월 1일 자동 백업
+                </p>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed break-words">
+                  매달 처음 앱을 열 때 등록된 작품 전체를{' '}
+                  <span className="font-semibold">Download/{AUTO_BACKUP_FOLDER}/</span>에{' '}
+                  <span className="font-semibold">{AUTO_BACKUP_FILE}</span>로 항상 최신 1벌
+                  덮어쓰기 저장합니다. 같은 달에는 한 번만 실행되고, 기록이 없으면
+                  건너뜁니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(autoBackup?.enabled)}
+                aria-label="매월 1일 자동 백업"
+                data-testid="auto-backup-toggle"
+                onClick={() => onToggleAutoBackup(!autoBackup?.enabled)}
+                className={`relative shrink-0 mt-0.5 w-11 h-6 rounded-full transition-colors ${
+                  autoBackup?.enabled ? 'bg-emerald-600' : 'bg-zinc-300 dark:bg-zinc-700'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                    autoBackup?.enabled ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+            <button
+              type="button"
+              data-testid="manual-overwrite-backup"
+              onClick={() => onManualOverwriteBackup()}
+              className="w-full py-2.5 rounded-xl bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
+            >
+              <Download className="w-4 h-4" />
+              지금 JSON 덮어쓰기 백업
+            </button>
+            <p
+              className="text-[11px] text-zinc-500 dark:text-zinc-400 break-all leading-relaxed"
+              data-testid="auto-backup-info"
+            >
+              최근 자동 백업:{' '}
+              {autoBackup?.lastAt
+                ? `${formatAutoBackupTime(autoBackup.lastAt)} · ${AUTO_BACKUP_PATH}`
+                : `아직 없음 · ${AUTO_BACKUP_PATH}`}
+            </p>
           </div>
 
           {pendingRestore && (

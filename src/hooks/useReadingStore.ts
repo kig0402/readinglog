@@ -62,6 +62,19 @@ export function useReadingStore() {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('offline');
   const [syncError, setSyncError] = useState<string>('');
 
+  // 초기 데이터 로드 완료 판정(매월 1일 자동 백업 가드용)
+  const [cloudInitialLoaded, setCloudInitialLoaded] = useState(false);
+  const [authFallback, setAuthFallback] = useState(false);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setAuthFallback(true), 4000);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    if (authReady && !user) setCloudInitialLoaded(true);
+  }, [authReady, user]);
+
   const booksRef = useRef(books);
   booksRef.current = books;
   const aiLogsRef = useRef(aiLogs);
@@ -93,6 +106,9 @@ export function useReadingStore() {
         setSyncStatus('offline');
         setSyncError('');
         initialUploadDoneUidRef.current = null;
+        setCloudInitialLoaded(true);
+      } else {
+        setCloudInitialLoaded(false);
       }
     });
     return () => unsub();
@@ -100,17 +116,23 @@ export function useReadingStore() {
 
   // Subscribe to Firestore collections when signed in
   useEffect(() => {
-    if (!user) return;
+    if (!user) return undefined;
     const uid = user.uid;
     setSyncStatus('syncing');
     setSyncError('');
 
     let booksLoaded = false;
     let logsLoaded = false;
+    let alive = true;
+    // 클라우드 첫 스냅샷이 늦거나 실패해도 로컬 데이터로 자동 백업을 진행할 수 있게 하는 안전장치
+    const cloudFallback = window.setTimeout(() => {
+      if (alive) setCloudInitialLoaded(true);
+    }, 6000);
 
     const handleErr = (err: Error) => {
       setSyncStatus('error');
       setSyncError(err.message || '동기화 오류');
+      setCloudInitialLoaded(true);
     };
 
     const unsubBooks = subscribeReadingBooks(
@@ -140,6 +162,7 @@ export function useReadingStore() {
               ? Array.from(mergedMap.values())
               : booksRef.current;
           setBooks(mergedList);
+          setCloudInitialLoaded(true);
         } else {
           setBooks(cloudBooks);
         }
@@ -227,6 +250,8 @@ export function useReadingStore() {
     }
 
     return () => {
+      alive = false;
+      window.clearTimeout(cloudFallback);
       unsubBooks();
       unsubLogs();
       unsubSettings();
@@ -438,6 +463,7 @@ export function useReadingStore() {
     settings,
     user,
     authReady,
+    dataReady: (authReady || authFallback) && (!user || cloudInitialLoaded),
     syncStatus,
     syncError,
     addBook,

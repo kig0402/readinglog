@@ -1,20 +1,14 @@
 import { ReadingAiLog, ReadingBackupPayload, ReadingBook, ReadingSettings } from '../types/reading';
 import { normalizeBook } from '../utils/readingUtils';
 
-export function exportReadingBackup(
+/** 전체 독서 기록 JSON 백업 페이로드 (수동 내보내기 · 매월 1일 자동 덮어쓰기 백업 공용) */
+export function buildReadingBackupPayload(
   books: ReadingBook[],
   aiLogs: ReadingAiLog[],
-  settings: ReadingSettings
-): { filename: string; usedNative: boolean } {
-  const now = new Date();
-  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
-    now.getDate()
-  ).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(
-    now.getMinutes()
-  ).padStart(2, '0')}`;
-  const filename = `medialog-backup-${stamp}.json`;
-
-  const payload: ReadingBackupPayload = {
+  settings: ReadingSettings,
+  now: Date = new Date()
+): ReadingBackupPayload {
+  return {
     version: 2,
     exportedAt: now.toISOString(),
     app: 'MediaLog',
@@ -32,6 +26,22 @@ export function exportReadingBackup(
       bookSearchProxyUrl: settings.bookSearchProxyUrl,
     },
   };
+}
+
+export function exportReadingBackup(
+  books: ReadingBook[],
+  aiLogs: ReadingAiLog[],
+  settings: ReadingSettings
+): { filename: string; usedNative: boolean } {
+  const now = new Date();
+  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
+    now.getDate()
+  ).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(
+    now.getMinutes()
+  ).padStart(2, '0')}`;
+  const filename = `medialog-backup-${stamp}.json`;
+
+  const payload: ReadingBackupPayload = buildReadingBackupPayload(books, aiLogs, settings, now);
 
   const json = JSON.stringify(payload, null, 2);
 

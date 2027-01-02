@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   BookOpen,
@@ -21,6 +21,14 @@ import { SettingsSheet } from './components/settings/SettingsSheet';
 import { SearchSheet } from './components/common/SearchSheet';
 import { BackNavProvider, useBackNavController } from './hooks/useBackNavigation';
 import { getMediaActionLabels, getMediaType } from './utils/readingUtils';
+import {
+  ArchiveFilterState,
+  getArchiveCurrentYear,
+  loadArchiveFilters,
+  loadArchiveScroll,
+  saveArchiveFilters,
+  saveArchiveScroll,
+} from './utils/archiveFilters';
 import {
   AUTO_BACKUP_FILE,
   AUTO_BACKUP_PATH,
@@ -54,6 +62,38 @@ export default function App() {
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const [calendarTodaySignal, setCalendarTodaySignal] = useState(0);
+
+  // ---- 보관함(Archive) 필터·스크롤 상태 ----
+  // 작품 상세를 열거나 다른 탭을 다녀와도(컴포넌트가 언마운트돼도) 직전 필터와 스크롤 위치가
+  // 그대로 유지되도록 App 상위 상태에서 들고, 같은 세션의 새로고침·웹뷰 재로드에도 유지되게
+  // sessionStorage에 함께 저장한다.
+  const [archiveFilters, setArchiveFilters] = useState<ArchiveFilterState>(() =>
+    loadArchiveFilters(getArchiveCurrentYear())
+  );
+  useEffect(() => {
+    saveArchiveFilters(archiveFilters);
+  }, [archiveFilters]);
+  const [initialArchiveScroll] = useState<number>(() => loadArchiveScroll());
+  const archiveScrollRef = useRef<number>(initialArchiveScroll);
+  const archiveRestoringRef = useRef(false);
+  const archiveScrollSaveTimerRef = useRef<number | null>(null);
+  const recordArchiveScroll = useCallback((persistNow = false) => {
+    if (archiveRestoringRef.current) return;
+    const y = Math.max(0, Math.round(window.scrollY));
+    archiveScrollRef.current = y;
+    if (archiveScrollSaveTimerRef.current) {
+      window.clearTimeout(archiveScrollSaveTimerRef.current);
+      archiveScrollSaveTimerRef.current = null;
+    }
+    if (persistNow) {
+      saveArchiveScroll(y);
+      return;
+    }
+    archiveScrollSaveTimerRef.current = window.setTimeout(() => {
+      archiveScrollSaveTimerRef.current = null;
+      saveArchiveScroll(archiveScrollRef.current);
+    }, 200);
+  }, []);
 
   const activeTabRef = useRef<MainTab>(activeTab);
   activeTabRef.current = activeTab;
@@ -265,6 +305,8 @@ export default function App() {
 
   const attachBookLayer = (bookId: string, mode: 'edit' | 'readonly', replaceTop: boolean) => {
     if (tokensRef.current.book) return;
+    // 보관함에서 작품 상세를 열기 직전의 스크롤 위치를 기억한다(뒤로가기 복귀 시 복원).
+    if (activeTabRef.current === 'archive') recordArchiveScroll(true);
     const token = nav.nextToken('book');
     tokensRef.current.book = token;
     tokensRef.current.bookMode = undefined;
@@ -460,6 +502,10 @@ export default function App() {
   };
 
   const handleTabSelect = (tab: MainTab) => {
+    // 보관함을 떠나기 직전의 스크롤 위치를 기억한다(다른 탭 갔다가 돌아올 때 복원).
+    if (activeTabRef.current === 'archive' && tab !== 'archive' && !tokensRef.current.book) {
+      recordArchiveScroll(true);
+    }
     if (tab === 'watcha' && hasNativeWatcha()) {
       // 새 APK: 하단 왓챠피디아 탭을 누르면 최상위 네이티브 WebView 오버레이를 바로 연다.
       // activeTab·히스토리·스크롤을 바꾸지 않으므로, 오버레이를 닫는 순간(← 미디어로그·뒤로가기)
@@ -483,6 +529,74 @@ export default function App() {
     () => (selectedBookId ? store.books.find((b) => b.id === selectedBookId) || null : null),
     [store.books, selectedBookId]
   );
+
+  // 보관함에서 연 작품 상세는 항상 맨 위부터 보여준다(보관함을 깊이 스크롤한 위치에서 열어도
+  // 상세가 중간·하단부터 보이지 않도록). 적용 범위는 보관함에서 연 경우로 한정한다.
+  const archiveDetailOpen = activeTab === 'archive' && Boolean(selectedBook);
+  useLayoutEffect(() => {
+    if (archiveDetailOpen) window.scrollTo(0, 0);
+  }, [archiveDetailOpen, selectedBookId]);
+
+  // ---- 보관함 스크롤 기억·복원 ----
+  // 보관함이 화면에 보이는 동안에만 현재 스크롤 위치를 기록한다.
+  const archiveVisible = activeTab === 'archive' && !selectedBook;
+  useEffect(() => {
+    if (!archiveVisible) return undefined;
+    const onScroll = () => recordArchiveScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [archiveVisible, recordArchiveScroll]);
+
+  // 보관함으로 돌아온(상세 닫기·탭 복귀·앱 재진입) 직후 기억한 스크롤 위치로 되돌린다.
+  // 목록 높이가 잠시 부족해도(렌더 직후) 도달할 때까지 잠깐 재시도하고, 사용자가 스크롤을
+  // 시작하면 즉시 양보한다.
+  useLayoutEffect(() => {
+    if (!archiveVisible) return undefined;
+    const target = archiveScrollRef.current;
+    if (target <= 1) return undefined;
+    let cancelled = false;
+    let raf = 0;
+    const deadline = performance.now() + 1500;
+    archiveRestoringRef.current = true;
+    const finish = () => {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      archiveRestoringRef.current = false;
+      window.removeEventListener('touchstart', onUserIntent);
+      window.removeEventListener('wheel', onUserIntent);
+      window.removeEventListener('keydown', onUserIntent);
+      if (!cancelled) {
+        archiveScrollRef.current = Math.max(0, Math.round(window.scrollY));
+        saveArchiveScroll(archiveScrollRef.current);
+      }
+    };
+    const onUserIntent = () => {
+      cancelled = true;
+      finish();
+    };
+    const step = () => {
+      raf = 0;
+      if (cancelled) return;
+      window.scrollTo(0, target);
+      if (Math.abs(window.scrollY - target) <= 2 || performance.now() > deadline) {
+        finish();
+        return;
+      }
+      raf = requestAnimationFrame(step);
+    };
+    window.addEventListener('touchstart', onUserIntent, { passive: true });
+    window.addEventListener('wheel', onUserIntent, { passive: true });
+    window.addEventListener('keydown', onUserIntent);
+    step();
+    return () => {
+      cancelled = true;
+      if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener('touchstart', onUserIntent);
+      window.removeEventListener('wheel', onUserIntent);
+      window.removeEventListener('keydown', onUserIntent);
+      archiveRestoringRef.current = false;
+    };
+  }, [archiveVisible]);
 
   const selectedBookAiLogs = useMemo(
     () =>
@@ -604,6 +718,8 @@ export default function App() {
               <ArchiveTab
                 books={store.books}
                 onSelectBook={(id) => openBook(id, 'readonly')}
+                filters={archiveFilters}
+                onFiltersChange={setArchiveFilters}
               />
             )}
             {activeTab === 'watcha' && !nativeWatcha && <WatchaTab />}

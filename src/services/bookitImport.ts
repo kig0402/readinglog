@@ -677,14 +677,20 @@ export function abortableDelay(ms: number, isAborted?: () => boolean): Promise<v
 /** 장르 보정 대상이 되는 기본값 — 원래 한국소설을 기본값으로 잘못 받던 값 */
 export const LEGACY_DEFAULT_LITERATURE_GENRE = '세계문학';
 
-/** 검색 결과 중 분류 정보가 있는 항목에서 장르를 추론한다. 분류 문자열이 있는 항목이 없으면 null */
+/** 검색 결과 중 분류 정보가 있는 항목에서 장르를 추론한다.
+ *  - 분류 문자열이 있는 항목이 없으면 null
+ *  - 분류는 있지만 포괄적("Fiction"·"소설" 등)이라 장르를 확정할 수 없으면 ''
+ *  - 항목 중 하나라도 명시적 장르(한국소설·세계문학·장르소설 등)를 주면 그것을 우선 사용한다 */
 export function inferGenreFromItems(items: BookSearchItem[]): string | null {
+  let sawGeneric = false;
   for (const item of items) {
     const cat = (item.categoryName || '').trim();
     if (!cat) continue;
-    return inferGenreAndType(cat).genre;
+    const genre = inferGenreAndType(cat).genre;
+    if (genre) return genre;
+    sawGeneric = true;
   }
-  return null;
+  return sawGeneric ? '' : null;
 }
 
 export type GenreLookupOutcome =
@@ -695,6 +701,7 @@ export type GenreLookupOutcome =
 /**
  * ISBN 하나로 도서 분류(카테고리)를 조회해 장르를 추론한다.
  * Google Books 공개 ISBN 검색을 먼저 쓰고, YES24 API 키가 있으면 보조로 시도한다.
+ * 포괄적 분류만 확인된 경우에는 status 'found'에 genre ''로 돌려준다(기존 장르를 덮어쓰지 않기 위함).
  */
 export async function lookupGenreByIsbn(
   rawIsbn: string,
@@ -705,14 +712,16 @@ export async function lookupGenreByIsbn(
 
   let sawError = false;
   let lastError = '';
+  let genericCategory = '';
 
   try {
     const googleItems = await searchGoogleBooks(isbn, 'ISBN');
     const genre = inferGenreFromItems(googleItems);
+    const cat = googleItems.find((i) => (i.categoryName || '').trim())?.categoryName || '';
     if (genre) {
-      const cat = googleItems.find((i) => (i.categoryName || '').trim())?.categoryName || '';
       return { status: 'found', categoryName: cat, genre };
     }
+    if (genre === '' && !genericCategory) genericCategory = cat;
   } catch (err) {
     sawError = true;
     lastError = (err as Error)?.message || 'Google Books 검색 오류';
@@ -728,16 +737,20 @@ export async function lookupGenreByIsbn(
         opts.bookSearchProxyUrl?.trim()
       );
       const genre = inferGenreFromItems(yes24Items);
+      const cat = yes24Items.find((i) => (i.categoryName || '').trim())?.categoryName || '';
       if (genre) {
-        const cat = yes24Items.find((i) => (i.categoryName || '').trim())?.categoryName || '';
         return { status: 'found', categoryName: cat, genre };
       }
+      if (genre === '' && !genericCategory) genericCategory = cat;
     } catch (err) {
       sawError = true;
       lastError = (err as Error)?.message || '예스24 검색 오류';
     }
   }
 
+  if (genericCategory) {
+    return { status: 'found', categoryName: genericCategory, genre: '' };
+  }
   if (sawError) return { status: 'error', error: lastError };
   return { status: 'not_found' };
 }
@@ -755,13 +768,18 @@ export function isGenreFixTarget(book: ReadingBook): boolean {
   return Boolean(normalizeIsbn(book.isbn13));
 }
 
-/** 보정 결과로 실제로 바꿀 장르가 있을 때만 패치를 만든다. */
+/** 보정 결과로 실제로 바꿀 장르가 있을 때만 패치를 만든다.
+ *  - API가 포괄적 분류('')만 돌려주면 기존 장르(세계문학·한국소설·인문 등)를 절대 덮어쓰지 않는다
+ *  - 기존에 사용자가 고른 유효 장르(기본값 '세계문학' 제외)는 명시적 결과로도 건드리지 않는다
+ *  - API가 명시적으로 '한국소설'·'장르소설'·'세계문학' 등을 돌려준 경우에만 바꾼다 */
 export function buildGenrePatch(
   target: Pick<ReadingBook, 'genre'>,
   outcome: GenreLookupOutcome
 ): Partial<ReadingBook> | null {
   if (outcome.status !== 'found') return null;
   const current = String(target.genre || '').trim();
-  if (!outcome.genre || outcome.genre === current) return null;
-  return { genre: outcome.genre };
+  const next = String(outcome.genre || '').trim();
+  if (!next || next === current) return null;
+  if (current && current !== LEGACY_DEFAULT_LITERATURE_GENRE) return null;
+  return { genre: next };
 }

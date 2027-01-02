@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Calendar, ChevronRight, Plus, RotateCcw, Sparkles } from 'lucide-react';
 import { MediaType, ReadingAiLog, ReadingBook } from '../../types/reading';
 import {
@@ -19,6 +19,10 @@ interface ReadingTabProps {
   aiLogs: ReadingAiLog[];
   onSelectBook: (bookId: string) => void;
   onOpenAddBook: () => void;
+  /** PC 3단 패널: 지금 3열 상세에 열려 있는 작품 id (목록에서 하이라이트) */
+  selectedBookId?: string | null;
+  /** PC 3단 패널: 지금 목록에 보이는 작품 id 순서를 알려 준다(첫 작품 자동 선택용) */
+  onVisibleBooksChange?: (ids: string[]) => void;
 }
 
 type MediaFilter = 'all' | MediaType;
@@ -36,6 +40,8 @@ export const ReadingTab: React.FC<ReadingTabProps> = ({
   aiLogs,
   onSelectBook,
   onOpenAddBook,
+  selectedBookId = null,
+  onVisibleBooksChange,
 }) => {
   const [mediaFilter, setMediaFilter] = useState<MediaFilter>('all');
 
@@ -65,6 +71,10 @@ export const ReadingTab: React.FC<ReadingTabProps> = ({
     if (mediaFilter === 'all') return inProgressAll;
     return inProgressAll.filter((item) => getMediaType(item) === mediaFilter);
   }, [inProgressAll, mediaFilter]);
+
+  useEffect(() => {
+    onVisibleBooksChange?.(visibleItems.map((item) => item.id));
+  }, [visibleItems, onVisibleBooksChange]);
 
   return (
     <div className="px-2.5 pt-3 pb-nav-safe space-y-3.5">
@@ -171,12 +181,19 @@ export const ReadingTab: React.FC<ReadingTabProps> = ({
               } ${filledEps}/${eps.length} · 대사 ${book.quotes.length}`;
             }
 
+            const isSelected = selectedBookId === book.id;
             return (
               <button
                 key={book.id}
                 type="button"
                 onClick={() => onSelectBook(book.id)}
-                className="w-full text-left p-3.5 rounded-3xl bg-white dark:bg-zinc-900/95 border border-zinc-200/80 dark:border-zinc-800 shadow-[0_2px_10px_rgba(0,0,0,0.03)] hover:border-zinc-400 dark:hover:border-zinc-600 active:scale-[0.985] transition flex items-stretch gap-3.5"
+                aria-current={isSelected ? 'true' : undefined}
+                data-selected={isSelected ? 'true' : undefined}
+                className={`w-full text-left p-3.5 rounded-3xl bg-white dark:bg-zinc-900/95 border shadow-[0_2px_10px_rgba(0,0,0,0.03)] hover:border-zinc-400 dark:hover:border-zinc-600 active:scale-[0.985] transition flex items-stretch gap-3.5 ${
+                  isSelected
+                    ? 'border-zinc-900 dark:border-zinc-100 ring-2 ring-zinc-900/75 dark:ring-zinc-100/75'
+                    : 'border-zinc-200/80 dark:border-zinc-800'
+                }`}
               >
                 <BookCover
                   coverUrl={book.coverUrl}
@@ -267,7 +284,7 @@ export const ReadingTab: React.FC<ReadingTabProps> = ({
         type="button"
         onClick={onOpenAddBook}
         aria-label="새 작품 등록"
-        className="fixed right-5 bottom-[calc(5.25rem+var(--sab))] z-30 w-14 h-14 rounded-full bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900 shadow-lg shadow-black/20 flex items-center justify-center active:scale-90 transition"
+        className="lg:hidden fixed right-5 bottom-[calc(5.25rem+var(--sab))] z-30 w-14 h-14 rounded-full bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900 shadow-lg shadow-black/20 flex items-center justify-center active:scale-90 transition"
       >
         <Plus className="w-7 h-7 stroke-[2.5]" />
       </button>

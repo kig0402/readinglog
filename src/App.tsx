@@ -4,12 +4,16 @@ import {
   BookOpen,
   CalendarDays,
   Clapperboard,
+  Moon,
+  Plus,
   Search,
   Settings,
+  Sun,
 } from 'lucide-react';
 import { MainTab, ReadingBook } from './types/reading';
 import { useReadingStore } from './hooks/useReadingStore';
 import { useTheme } from './hooks/useTheme';
+import { useIsDesktop } from './hooks/useIsDesktop';
 import { ReadingTab } from './components/reading/ReadingTab';
 import { CalendarTab } from './components/calendar/CalendarTab';
 import { ArchiveTab } from './components/archive/ArchiveTab';
@@ -47,10 +51,20 @@ import {
 /** visualViewport 높이가 이만큼 이상 줄면 소프트 키보드가 올라온 것으로 본다 (주소창 변화는 이보다 작다) */
 const KEYBOARD_MIN_HEIGHT_PX = 120;
 
+/** PC 3단 패널(≥1024px) 왼쪽 메뉴 — 앱의 실제 탭 4개 그대로 */
+const DESKTOP_NAV: Array<{ tab: MainTab; label: string; icon: typeof BookOpen }> = [
+  { tab: 'reading', label: '감상중', icon: BookOpen },
+  { tab: 'calendar', label: '캘린더', icon: CalendarDays },
+  { tab: 'archive', label: '보관함', icon: Archive },
+  { tab: 'watcha', label: '왓챠피디아', icon: Clapperboard },
+];
+
 export default function App() {
   const store = useReadingStore();
-  useTheme(store.settings.theme, store.settings.fontSize || 'normal');
+  const { isDark } = useTheme(store.settings.theme, store.settings.fontSize || 'normal');
   const nav = useBackNavController();
+  // PC(데스크톱 ≥1024px)에서는 3단 패널, 모바일에서는 기존 레이아웃 그대로
+  const isDesktop = useIsDesktop();
 
   const [activeTab, setActiveTab] = useState<MainTab>('reading');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
@@ -299,6 +313,8 @@ export default function App() {
   };
 
   const closeBook = () => {
+    // PC 3단: 3열 상세를 닫은 상태(빈 상태)를 그 탭의 선택으로 기억해, 탭을 돌아와도 멋대로 다시 열지 않는다.
+    if (isDesktop) desktopSelectionByTabRef.current[activeTabRef.current] = null;
     const token = tokensRef.current.book;
     clearBookTokens();
     setSelectedBookId(null);
@@ -460,6 +476,13 @@ export default function App() {
     const addToken = tokensRef.current.addBook;
     tokensRef.current.addBook = undefined;
     setAddBookOpen(false);
+    if (isDesktop) {
+      // PC 3단: 새 작품을 3열 상세에 바로 띄운다(목록·히스토리 레이어는 그대로).
+      desktopSelectionByTabRef.current[activeTabRef.current] = { id: book.id, mode: 'edit' };
+      setSelectedBookId(book.id);
+      setBookViewMode('edit');
+      return;
+    }
     // Hand the Add Book history entry over to the new book workspace.
     attachBookLayer(book.id, 'edit', Boolean(addToken));
   };
@@ -468,8 +491,14 @@ export default function App() {
     const searchToken = tokensRef.current.search;
     tokensRef.current.search = undefined;
     setSearchOpen(false);
-    if (tokensRef.current.book) return;
     const mode: 'edit' | 'readonly' = book.status === 'in_progress' ? 'edit' : 'readonly';
+    if (isDesktop) {
+      desktopSelectionByTabRef.current[activeTabRef.current] = { id: book.id, mode };
+      setSelectedBookId(book.id);
+      setBookViewMode(mode);
+      return;
+    }
+    if (tokensRef.current.book) return;
     const baseIndex = tabBaseIndex();
     const subviewCount = searchToken ? nav.size() - (baseIndex + 1) - 1 : 0;
     if (searchToken && subviewCount <= 0) {
@@ -605,11 +634,58 @@ export default function App() {
     };
   }, [archiveVisible]);
 
+  // PC 3단: 3열에서 다른 작품을 열면(또는 탭을 옮기면) 상세도 맨 위부터 보여 준다.
+  const desktopDetailPaneRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!isDesktop) return;
+    if (desktopDetailPaneRef.current) desktopDetailPaneRef.current.scrollTop = 0;
+  }, [isDesktop, activeTab, selectedBookId]);
+
   const selectedBookAiLogs = useMemo(
     () =>
       selectedBookId ? store.aiLogs.filter((l) => l.bookId === selectedBookId) : [],
     [store.aiLogs, selectedBookId]
   );
+
+  // ---- PC 3단 패널: 목록(2열)·상세(3열) 연결 ----
+  // 3열은 별도 팝업/화면 전환 없이 인라인이므로, 목록에서 작품을 누르면 선택 상태만 바꾼다.
+  // (모바일의 히스토리 레이어·전체 화면 전환은 그대로 두어 회귀가 없다)
+  // 탭(메뉴)별로 마지막에 보던 작품을 기억해, 탭을 옴길 때 그 탭의 목록·상세가 서로 맞도록 한다.
+  const desktopSelectionByTabRef = useRef<Record<string, { id: string; mode: 'edit' | 'readonly' } | null>>({});
+  const selectBookOnDesktop = useCallback((bookId: string, mode: 'edit' | 'readonly') => {
+    desktopSelectionByTabRef.current[activeTabRef.current] = { id: bookId, mode };
+    setSelectedBookId(bookId);
+    setBookViewMode(mode);
+  }, []);
+
+  // 각 탭(2열)이 지금 목록에 보여 주는 작품 id를 알려 주면, 그 탭에 기억된 선택을 복원하거나
+  // 아직 선택이 없으면 목록의 첫 작품을 자동 선택한다.
+  const desktopVisibleIdsRef = useRef<string[]>([]);
+  const reportDesktopVisibleIds = useCallback((ids: string[]) => {
+    desktopVisibleIdsRef.current = ids;
+  }, []);
+  const selectedBookIdRef = useRef<string | null>(null);
+  selectedBookIdRef.current = selectedBookId;
+  useEffect(() => {
+    if (!isDesktop) return;
+    if (activeTab === 'watcha') return;
+    const saved = desktopSelectionByTabRef.current[activeTab];
+    if (saved && store.books.some((b) => b.id === saved.id)) {
+      if (selectedBookIdRef.current !== saved.id) {
+        setSelectedBookId(saved.id);
+        setBookViewMode(saved.mode);
+      }
+      return;
+    }
+    // 이 탭에서 사용자가 상세를 닫아 둔 상태면 다시 자동 선택하지 않는다.
+    if (saved === null) return;
+    const ids = desktopVisibleIdsRef.current;
+    if (ids.length === 0) return;
+    const mode: 'edit' | 'readonly' = activeTab === 'archive' ? 'readonly' : 'edit';
+    desktopSelectionByTabRef.current[activeTab] = { id: ids[0], mode };
+    setSelectedBookId(ids[0]);
+    setBookViewMode(mode);
+  }, [isDesktop, activeTab, store.books]);
 
   const handleResumeWithToast = (bookId: string) => {
     const target = store.books.find((b) => b.id === bookId);
@@ -629,6 +705,12 @@ export default function App() {
         // 새 APK: 최상위 네이티브 왓챠피디아 오버레이로 그 주소를 연다.
         // 오버레이를 닫으면 보던 작품 상세가 그대로 드러난다(탭·히스토리·스크롤 유지).
         if (!openNativeWatchaOverlay(url)) showToast('왓챠피디아를 열지 못했어요');
+        return;
+      }
+      if (isDesktop) {
+        // PC 3단: 왓챠피디아 탭(남은 폭 전체)으로 전환하되, 작품 선택은 그대로 둔다.
+        setWatchaDeepLinkUrl(url);
+        setActiveTab('watcha');
         return;
       }
       // 웹·구 APK: 하단 왓챠피디아 탭으로 전환하면서 iframe에 그 주소를 바로 띄운다.
@@ -659,40 +741,213 @@ export default function App() {
       document.body.scrollTop = 0;
       setActiveTab('watcha');
     },
-    [nav, showToast]
+    [nav, showToast, isDesktop]
   );
+
+  // 선택한 작품의 상세(읽기 전용 / 편집·AI 토론).
+  // PC 3단에서는 3열 안에 인라인으로, 모바일에서는 기존처럼 전체 화면으로 같은 컴포넌트를 쓴다.
+  const detailView = selectedBook ? (
+    bookViewMode === 'readonly' ? (
+      <BookReadOnlyView
+        book={selectedBook}
+        bookAiLogs={selectedBookAiLogs}
+        onBack={closeBook}
+        onEdit={enterBookEdit}
+        onResumeBook={handleResumeWithToast}
+        onToast={showToast}
+        onOpenWatcha={handleOpenWatchaFromDetail}
+        wide={isDesktop}
+      />
+    ) : (
+      <BookWorkspace
+        book={selectedBook}
+        bookAiLogs={selectedBookAiLogs}
+        settings={store.settings}
+        onBack={closeBook}
+        onUpdateBook={store.updateBook}
+        onDeleteBook={store.deleteBook}
+        onCompleteBook={store.completeBook}
+        onDropBook={store.dropBook}
+        onResumeBook={store.resumeBook}
+        onSaveAiLog={store.saveAiLog}
+        onDeleteAiLog={store.deleteAiLog}
+        onOpenSettings={openSettings}
+        onToast={showToast}
+        wide={isDesktop}
+      />
+    )
+  ) : null;
 
   return (
     <BackNavProvider controller={nav}>
     <div className="min-h-full bg-white dark:bg-[#0B0D10] text-zinc-900 dark:text-zinc-100">
-      {selectedBook ? (
-        bookViewMode === 'readonly' ? (
-          <BookReadOnlyView
-            book={selectedBook}
-            bookAiLogs={selectedBookAiLogs}
-            onBack={closeBook}
-            onEdit={enterBookEdit}
-            onResumeBook={handleResumeWithToast}
-            onToast={showToast}
-            onOpenWatcha={handleOpenWatchaFromDetail}
-          />
-        ) : (
-          <BookWorkspace
-            book={selectedBook}
-            bookAiLogs={selectedBookAiLogs}
-            settings={store.settings}
-            onBack={closeBook}
-            onUpdateBook={store.updateBook}
-            onDeleteBook={store.deleteBook}
-            onCompleteBook={store.completeBook}
-            onDropBook={store.dropBook}
-            onResumeBook={store.resumeBook}
-            onSaveAiLog={store.saveAiLog}
-            onDeleteAiLog={store.deleteAiLog}
-            onOpenSettings={openSettings}
-            onToast={showToast}
-          />
-        )
+      {isDesktop ? (
+        /* ================= PC 3단 패널 (≥1024px) =================
+           1열: 메뉴 사이드바 · 2열: 현재 메뉴의 목록(독립 스크롤) · 3열: 선택한 작품 상세(인라인·독립 스크롤) */
+        <div
+          data-testid="desktop-3pane"
+          className="flex h-screen supports-[height:100dvh]:h-[100dvh] overflow-hidden bg-white dark:bg-[#0B0D10] text-zinc-900 dark:text-zinc-100"
+        >
+          {/* 1열: 메뉴 사이드바 */}
+          <aside
+            data-testid="desktop-sidebar"
+            aria-label="메뉴"
+            className="w-[216px] shrink-0 h-full min-h-0 flex flex-col border-r border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/80 dark:bg-[#0F1216]"
+          >
+            <div className="px-4 pt-5 pb-4 flex items-center gap-2.5">
+              <img
+                src="./icon-192.png"
+                alt="미디어로그"
+                className="w-9 h-9 rounded-2xl shadow-sm shrink-0 object-cover"
+              />
+              <h1 className="font-ridibatang text-[22px] font-normal tracking-tight leading-tight text-zinc-900 dark:text-white whitespace-nowrap">
+                미디어로그
+              </h1>
+            </div>
+
+            <div className="px-3 pb-3">
+              <button
+                type="button"
+                onClick={openAddBook}
+                data-testid="desktop-add-book"
+                className="w-full h-10 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900 text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                기록 추가
+              </button>
+            </div>
+
+            <nav aria-label="데스크톱 메뉴" className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3 py-1 space-y-1">
+              {DESKTOP_NAV.map(({ tab, label, icon: Icon }) => {
+                const isActive = activeTab === tab;
+                const isWatcha = tab === 'watcha';
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => handleTabSelect(tab)}
+                    aria-current={isActive ? 'page' : undefined}
+                    data-testid={`desktop-nav-${tab}`}
+                    className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 text-sm font-bold transition active:scale-[0.98] ${
+                      isActive
+                        ? isWatcha
+                          ? 'bg-[#FF0558]/10 dark:bg-[#FF0558]/20 text-[#FF0558]'
+                          : 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-sm'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-900 dark:hover:text-zinc-100'
+                    }`}
+                  >
+                    <Icon className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
+                    <span className="truncate">{label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="px-3 py-3 border-t border-zinc-200/80 dark:border-zinc-800/80 space-y-1">
+              <button
+                type="button"
+                onClick={openSearch}
+                className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-[13px] font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 transition"
+              >
+                <Search className="w-4 h-4 shrink-0" />
+                작품 검색
+              </button>
+              <button
+                type="button"
+                onClick={() => store.updateSettings({ theme: isDark ? 'light' : 'dark' })}
+                data-testid="desktop-theme-toggle"
+                className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-[13px] font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 transition"
+              >
+                {isDark ? <Sun className="w-4 h-4 shrink-0" /> : <Moon className="w-4 h-4 shrink-0" />}
+                {isDark ? '라이트 모드' : '다크 모드'}
+              </button>
+              <button
+                type="button"
+                onClick={openSettings}
+                className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-[13px] font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 transition"
+              >
+                <Settings className="w-4 h-4 shrink-0" />
+                설정
+              </button>
+            </div>
+          </aside>
+
+          {activeTab === 'watcha' ? (
+            /* 왓챠피디아: 사이드바 옆 남은 폭 전체를 쓴다(외부 iframe 오버레이 기존 동작 유지) */
+            <div
+              data-testid="desktop-watcha-pane"
+              className="flex-1 min-w-0 h-full min-h-0 flex flex-col overflow-hidden"
+            >
+              {!nativeWatcha && <WatchaTab url={watchaDeepLinkUrl} />}
+            </div>
+          ) : (
+            <>
+              {/* 2열: 현재 메뉴의 목록 (내부 독립 세로 스크롤) */}
+              <section
+                data-testid="desktop-list-pane"
+                aria-label="목록"
+                className="desktop-list-pane w-[clamp(360px,30vw,420px)] shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain bg-white dark:bg-[#0B0D10] border-r border-zinc-200/80 dark:border-zinc-800/80"
+              >
+                {activeTab === 'reading' && (
+                  <ReadingTab
+                    books={store.books}
+                    aiLogs={store.aiLogs}
+                    onSelectBook={(id) => selectBookOnDesktop(id, 'edit')}
+                    onOpenAddBook={openAddBook}
+                    selectedBookId={selectedBookId}
+                    onVisibleBooksChange={reportDesktopVisibleIds}
+                  />
+                )}
+                {activeTab === 'calendar' && (
+                  <CalendarTab
+                    books={store.books}
+                    onSelectBook={(id) => selectBookOnDesktop(id, 'edit')}
+                    jumpToTodaySignal={calendarTodaySignal}
+                    selectedBookId={selectedBookId}
+                    onVisibleBooksChange={reportDesktopVisibleIds}
+                  />
+                )}
+                {activeTab === 'archive' && (
+                  <ArchiveTab
+                    books={store.books}
+                    onSelectBook={(id) => selectBookOnDesktop(id, 'readonly')}
+                    filters={archiveFilters}
+                    onFiltersChange={setArchiveFilters}
+                    selectedBookId={selectedBookId}
+                    onVisibleBooksChange={reportDesktopVisibleIds}
+                  />
+                )}
+              </section>
+
+              {/* 3열: 선택한 작품의 상세(인라인 · 내부 독립 세로 스크롤) */}
+              <section
+                ref={desktopDetailPaneRef}
+                data-testid="desktop-detail-pane"
+                aria-label="상세"
+                className="desktop-detail-pane flex-1 min-w-0 h-full min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain bg-white dark:bg-[#0B0D10]"
+              >
+                {detailView ?? (
+                  <div
+                    data-testid="desktop-detail-empty"
+                    className="h-full flex flex-col items-center justify-center px-8 text-center"
+                  >
+                    <div className="w-16 h-16 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500 flex items-center justify-center mb-4">
+                      <BookOpen className="w-7 h-7" />
+                    </div>
+                    <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+                      작품을 선택하면 여기에 상세가 열려요
+                    </h3>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5 leading-relaxed">
+                      왼쪽 목록에서 작품을 누르면 팝업 없이 이 영역에 바로 표시돼요.
+                    </p>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+        </div>
+      ) : selectedBook ? (
+        detailView
       ) : (
         <div
           className={`max-w-lg mx-auto flex flex-col ${

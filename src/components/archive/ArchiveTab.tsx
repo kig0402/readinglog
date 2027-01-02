@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { ArrowUpDown } from 'lucide-react';
 import { ReadingBook } from '../../types/reading';
 import {
@@ -24,6 +24,10 @@ interface ArchiveTabProps {
   /** 필터 상태는 App 상위 상태가 들고 있다(상세·탭 전환에도 유지) */
   filters: ArchiveFilterState;
   onFiltersChange: (next: ArchiveFilterState) => void;
+  /** PC 3단 패널: 지금 3열 상세에 열려 있는 작품 id (목록에서 하이라이트) */
+  selectedBookId?: string | null;
+  /** PC 3단 패널: 지금 목록에 보이는 작품 id 순서를 알려 준다(첫 작품 자동 선택용) */
+  onVisibleBooksChange?: (ids: string[]) => void;
 }
 
 type MediaFilter = ArchiveMediaFilter;
@@ -72,7 +76,14 @@ const STAT_TONE_CLASSES: Record<StatTone, { idle: string; active: string }> = {
   },
 };
 
-export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook, filters, onFiltersChange }) => {
+export const ArchiveTab: React.FC<ArchiveTabProps> = ({
+  books,
+  onSelectBook,
+  filters,
+  onFiltersChange,
+  selectedBookId = null,
+  onVisibleBooksChange,
+}) => {
   const { selectedYear, mediaFilter, segment, sortBy, genreFilter, authorFilter, onlyShortStories } =
     filters;
 
@@ -181,6 +192,10 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook, fil
       return (b.updatedAt || 0) - (a.updatedAt || 0);
     });
   }, [mediaFilteredBooks, segment, genreFilter, authorFilter, onlyShortStories, sortBy]);
+
+  useEffect(() => {
+    onVisibleBooksChange?.(filteredBooks.map((b) => b.id));
+  }, [filteredBooks, onVisibleBooksChange]);
 
   const handleSelectYear = (year: string) => {
     updateFilters({
@@ -357,14 +372,23 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook, fil
         <div className="grid grid-cols-3 gap-x-2.5 gap-y-5 pt-1">
           {filteredBooks.map((book) => {
             const mt = getMediaType(book);
+            const isSelected = selectedBookId === book.id;
             return (
               <button
                 key={book.id}
                 type="button"
                 onClick={() => onSelectBook(book.id)}
+                aria-current={isSelected ? 'true' : undefined}
+                data-selected={isSelected ? 'true' : undefined}
                 className="group text-left flex flex-col active:scale-[0.97] transition min-w-0"
               >
-                <div className="relative w-full aspect-[2/3] rounded-lg overflow-hidden shadow-sm border border-zinc-200/70 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-800">
+                <div
+                  className={`relative w-full aspect-[2/3] rounded-lg overflow-hidden shadow-sm border bg-zinc-100 dark:bg-zinc-800 ${
+                    isSelected
+                      ? 'border-zinc-900 dark:border-zinc-100 ring-2 ring-zinc-900 dark:ring-zinc-100 ring-offset-2 ring-offset-white dark:ring-offset-[#0B0D10]'
+                      : 'border-zinc-200/70 dark:border-zinc-800'
+                  }`}
+                >
                   <BookCover
                     coverUrl={book.coverUrl}
                     title={book.title}
@@ -383,7 +407,13 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook, fil
                   )}
                 </div>
 
-                <h3 className="mt-1.5 text-[13px] font-bold text-zinc-900 dark:text-zinc-100 truncate leading-tight">
+                <h3
+                  className={`mt-1.5 text-[13px] font-bold truncate leading-tight ${
+                    isSelected
+                      ? 'text-zinc-900 dark:text-white'
+                      : 'text-zinc-900 dark:text-zinc-100'
+                  }`}
+                >
                   {book.title}
                 </h3>
 

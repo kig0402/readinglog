@@ -61,6 +61,8 @@ interface BookWorkspaceProps {
   onDeleteAiLog: (logId: string) => void;
   onOpenSettings: () => void;
   onToast: (msg: string) => void;
+  /** PC 3단 패널 3열 인라인 표시: 넓은 폭에 맞춰 내용 폭을 넓히고 상단 안전 여백을 뺀다 */
+  wide?: boolean;
 }
 
 export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
@@ -77,6 +79,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   onDeleteAiLog,
   onOpenSettings,
   onToast,
+  wide = false,
 }) => {
   const [section, setSection] = useState<'primary' | 'review' | 'ai'>('primary');
   const nav = useBackNav();
@@ -235,10 +238,18 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     : '감상 · 대사';
 
   return (
-    <div className="min-h-full bg-white dark:bg-[#0B0D10] pb-16">
+    <div className={`min-h-full bg-white dark:bg-[#0B0D10] ${wide ? 'pb-10' : 'pb-16'}`}>
       {/* Sticky Top Bar */}
-      <header className="sticky top-0 z-30 pt-safe bg-white/95 dark:bg-[#0B0D10]/95 backdrop-blur-md border-b border-zinc-200/70 dark:border-zinc-800/80">
-        <div className="h-12 px-3 flex items-center justify-between gap-2 max-w-lg mx-auto">
+      <header
+        className={`sticky top-0 z-30 ${
+          wide ? '' : 'pt-safe'
+        } bg-white/95 dark:bg-[#0B0D10]/95 backdrop-blur-md border-b border-zinc-200/70 dark:border-zinc-800/80`}
+      >
+        <div
+          className={`h-12 flex items-center justify-between gap-2 ${
+            wide ? 'max-w-4xl mx-auto px-6' : 'max-w-lg mx-auto px-3'
+          }`}
+        >
           <button
             type="button"
             onClick={onBack}
@@ -269,7 +280,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         </div>
       </header>
 
-      <div className="max-w-lg mx-auto px-2 pt-3 space-y-3">
+      <div className={`mx-auto space-y-3 ${wide ? 'max-w-4xl px-6 pt-4' : 'max-w-lg px-2 pt-3'}`}>
         {/* Hero Card */}
         <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3 py-3.5 shadow-sm space-y-3">
           <div className="flex items-start gap-3.5">
@@ -433,7 +444,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         </section>
 
         {/* Workspace Sub-Navigation */}
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-zinc-200/75 dark:bg-zinc-800/90 sticky top-[calc(3rem+max(var(--sat),0.75rem))] z-20 backdrop-blur-sm">
+        <div className={`grid grid-cols-3 gap-1 p-1 rounded-2xl bg-zinc-200/75 dark:bg-zinc-800/90 sticky ${wide ? 'top-12' : 'top-[calc(3rem+max(var(--sat),0.75rem))]'} z-20 backdrop-blur-sm`}>
           <button
             type="button"
             onClick={() => handleSectionChange('primary')}

@@ -57,7 +57,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var watchaHomeButton: TextView
     private lateinit var watchaExternalButton: TextView
     private var watchaLoaded = false
-    private val appUrl = "https://kig0402.github.io/readinglog/"
+    private val appUrl = "https://kig0402.github.io/medialog/"
     private val watchaHomeUrl = "https://pedia.watcha.com/ko"
     private val lightBg = Color.parseColor("#FFFFFF")
     private val darkBg = Color.parseColor("#0B0D10")

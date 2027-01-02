@@ -7,12 +7,15 @@ import {
   Download,
   Eye,
   EyeOff,
+  FileSpreadsheet,
+  ImagePlus,
   KeyRound,
   Loader2,
   LogOut,
   Monitor,
   Moon,
   RefreshCw,
+  Square,
   Sun,
   Type,
   Upload,
@@ -37,6 +40,21 @@ import { testGeminiApiKey } from '../../services/gemini';
 import { testTmdbApiKey } from '../../services/tmdb';
 import { exportReadingBackup, parseBackupJson } from '../../services/backup';
 import {
+  BOOKIT_COVER_FILL_DELAY_MS,
+  BOOKIT_COVER_MAX_CONSECUTIVE_ERRORS,
+  BookitBookUpdate,
+  CoverLookupOutcome,
+  BookitMergePlan,
+  BookitParseResult,
+  abortableDelay,
+  buildCoverPatch,
+  lookupCoverByIsbn,
+  normalizeIsbn,
+  parseBookitCsvBytes,
+  planBookitMerge,
+} from '../../services/bookitImport';
+import { getMediaType } from '../../utils/readingUtils';
+import {
   AUTO_BACKUP_FILE,
   AUTO_BACKUP_FOLDER,
   AUTO_BACKUP_PATH,
@@ -58,6 +76,13 @@ interface SettingsSheetProps {
   aiLogs: ReadingAiLog[];
   onUpdateSettings: (patch: Partial<ReadingSettings>) => void;
   onRestoreBackup: (payload: ReadingBackupPayload, mode: 'merge' | 'replace') => Promise<void>;
+  onApplyBookitImport: (
+    newBooks: ReadingBook[],
+    updates: BookitBookUpdate[]
+  ) => Promise<{ added: number; enhanced: number; cloudSynced: boolean; cloudError: string }>;
+  onApplyBookPatches: (
+    patches: Array<{ bookId: string; patch: Partial<ReadingBook> }>
+  ) => Promise<{ updated: number; cloudSynced: boolean; cloudError: string }>;
   onForceSync: () => Promise<void>;
   onToast: (msg: string) => void;
   autoBackup: AutoBackupState;
@@ -76,6 +101,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   aiLogs,
   onUpdateSettings,
   onRestoreBackup,
+  onApplyBookitImport,
+  onApplyBookPatches,
   onForceSync,
   onToast,
   autoBackup,
@@ -106,9 +133,56 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [restoring, setRestoring] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // ---- 북적북적 CSV 가져오기 ----
+  const bookitFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [bookitPreview, setBookitPreview] = useState<{
+    fileName: string;
+    parsed: BookitParseResult;
+    plan: BookitMergePlan;
+  } | null>(null);
+  const [bookitImporting, setBookitImporting] = useState(false);
+  const [bookitAutoCover, setBookitAutoCover] = useState(false);
+  const [autoCoverPending, setAutoCoverPending] = useState(false);
+  const [bookitResult, setBookitResult] = useState<{
+    fileName: string;
+    total: number;
+    added: number;
+    enhanced: number;
+    skipped: number;
+    reviewIncluded: number;
+    cloudSynced: boolean;
+    cloudError: string;
+  } | null>(null);
+  const [coverRun, setCoverRun] = useState<{
+    status: 'running' | 'done' | 'aborted';
+    total: number;
+    done: number;
+    found: number;
+    notFound: number;
+    failed: number;
+    remaining: number;
+    cloudFailed: number;
+    noTargets?: boolean;
+    stoppedEarly?: boolean;
+  } | null>(null);
+  const coverAbortRef = useRef(false);
+  const coverRunningRef = useRef(false);
+
   // While the backup restore confirmation is pending, back cancels it first
   // instead of closing the whole settings sheet.
   useBackLayer(open && pendingRestore !== null, () => setPendingRestore(null));
+  // 북적북적 CSV 미리보기가 열려 있으면 뒤로가기는 미리보기부터 닫는다.
+  useBackLayer(open && bookitPreview !== null, () => {
+    if (!bookitImporting) setBookitPreview(null);
+  });
+
+  // 설정 시트가 완전히 사라질 때 진행 중인 표지 검색을 중단한다(이미 찾은 표지는 저장됨).
+  React.useEffect(
+    () => () => {
+      coverAbortRef.current = true;
+    },
+    []
+  );
 
   const hasYes24Saved = Boolean(settings.yes24ApiKey?.trim());
   const hasGeminiSaved = Boolean(settings.geminiApiKey?.trim());
@@ -294,6 +368,182 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       setRestoring(false);
     }
   };
+
+  // ---- 북적북적 CSV 가져오기 핸들러 ----
+  const coverTargets = books.filter(
+    (b) => getMediaType(b) === 'book' && !(b.coverUrl || '').trim() && Boolean(normalizeIsbn(b.isbn13))
+  );
+  const coverRunning = coverRun?.status === 'running';
+
+  const handleBookitFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const buffer = await file.arrayBuffer();
+      const parsed = parseBookitCsvBytes(buffer);
+      if (parsed.books.length === 0) {
+        onToast('가져올 수 있는 책이 없는 CSV 파일이에요.');
+        return;
+      }
+      const plan = planBookitMerge(books, parsed.books, Date.now());
+      setBookitResult(null);
+      setBookitAutoCover(false);
+      setBookitPreview({ fileName: file.name, parsed, plan });
+    } catch (err) {
+      onToast((err as Error).message || 'CSV 파일을 읽을 수 없습니다.');
+    }
+  };
+
+  const confirmBookitImport = async () => {
+    if (!bookitPreview || bookitImporting) return;
+    setBookitImporting(true);
+    try {
+      const { fileName, plan } = bookitPreview;
+      const res = await onApplyBookitImport(plan.newBooks, plan.updates);
+      const reviewIncluded =
+        plan.newBooks.filter((b) => b.review.trim().length > 0).length +
+        plan.updates.filter((u) => typeof u.patch.review === 'string' && u.patch.review.trim())
+          .length;
+      const wantAutoCover = bookitAutoCover;
+      setBookitResult({
+        fileName,
+        total: plan.total,
+        added: res.added,
+        enhanced: res.enhanced,
+        skipped: plan.skippedCount,
+        reviewIncluded,
+        cloudSynced: res.cloudSynced,
+        cloudError: res.cloudError,
+      });
+      setBookitPreview(null);
+      setBookitAutoCover(false);
+      onToast(
+        `북적북적 가져오기 완료 · 새 책 ${res.added}권 · 기존 보강 ${res.enhanced}권`
+      );
+      if (wantAutoCover) setAutoCoverPending(true);
+    } catch (err) {
+      onToast((err as Error).message || '가져오기 중 오류가 발생했습니다.');
+    } finally {
+      setBookitImporting(false);
+    }
+  };
+
+  const runCoverFill = async (sourceBooks: ReadingBook[]) => {
+    if (coverRunningRef.current) return;
+    const targets = sourceBooks.filter(
+      (b) =>
+        getMediaType(b) === 'book' && !(b.coverUrl || '').trim() && Boolean(normalizeIsbn(b.isbn13))
+    );
+    if (targets.length === 0) {
+      setCoverRun({
+        status: 'done',
+        total: 0,
+        done: 0,
+        found: 0,
+        notFound: 0,
+        failed: 0,
+        remaining: 0,
+        cloudFailed: 0,
+        noTargets: true,
+      });
+      return;
+    }
+
+    coverRunningRef.current = true;
+    coverAbortRef.current = false;
+    const total = targets.length;
+    let done = 0;
+    let found = 0;
+    let notFound = 0;
+    let failed = 0;
+    let cloudFailed = 0;
+    let consecutiveErrors = 0;
+    let stoppedEarly = false;
+    setCoverRun({
+      status: 'running',
+      total,
+      done: 0,
+      found: 0,
+      notFound: 0,
+      failed: 0,
+      remaining: total,
+      cloudFailed: 0,
+    });
+
+    const yes24ApiKey = settings.yes24ApiKey || '';
+    const bookSearchProxyUrl = settings.bookSearchProxyUrl || '';
+
+    try {
+      for (const target of targets) {
+        if (coverAbortRef.current) break;
+        let outcome: CoverLookupOutcome;
+        try {
+          outcome = await lookupCoverByIsbn(target.isbn13, { yes24ApiKey, bookSearchProxyUrl });
+        } catch {
+          outcome = { status: 'error' };
+        }
+        done += 1;
+        if (outcome.status === 'found') {
+          const patch = buildCoverPatch(target, outcome);
+          if (patch) {
+            const res = await onApplyBookPatches([{ bookId: target.id, patch }]);
+            if (!res.cloudSynced) cloudFailed += 1;
+            found += 1;
+          } else {
+            notFound += 1;
+          }
+          consecutiveErrors = 0;
+        } else if (outcome.status === 'not_found') {
+          notFound += 1;
+          consecutiveErrors = 0;
+        } else {
+          failed += 1;
+          consecutiveErrors += 1;
+        }
+
+        setCoverRun({
+          status: 'running',
+          total,
+          done,
+          found,
+          notFound,
+          failed,
+          remaining: total - done,
+          cloudFailed,
+        });
+
+        if (consecutiveErrors >= BOOKIT_COVER_MAX_CONSECUTIVE_ERRORS) {
+          stoppedEarly = true;
+          break;
+        }
+        if (done < total) {
+          await abortableDelay(BOOKIT_COVER_FILL_DELAY_MS, () => coverAbortRef.current);
+        }
+      }
+    } finally {
+      coverRunningRef.current = false;
+      setCoverRun({
+        status: coverAbortRef.current || stoppedEarly ? 'aborted' : 'done',
+        total,
+        done,
+        found,
+        notFound,
+        failed,
+        remaining: total - done,
+        cloudFailed,
+        stoppedEarly,
+      });
+    }
+  };
+
+  // 가져오기 직후 "표지도 자동으로 찾기"를 체크했다면, 새 책이 반영된 목록으로 표지 채우기를 시작한다.
+  React.useEffect(() => {
+    if (!autoCoverPending || bookitImporting) return;
+    setAutoCoverPending(false);
+    void runCoverFill(books);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoCoverPending, bookitImporting, books]);
 
   return (
     <BottomSheet
@@ -928,6 +1178,339 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               </button>
             </div>
           )}
+        </section>
+
+        {/* 4-B. 북적북적 CSV 가져오기 */}
+        <section
+          className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-4 space-y-3"
+          data-testid="bookit-import-section"
+        >
+          <div className="flex items-start gap-2">
+            <FileSpreadsheet className="w-4 h-4 mt-0.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                북적북적 CSV 가져오기
+              </h3>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed break-words">
+                북적북적에서 내려받은 독서 기록 CSV(엑셀)를 한 번에 가져옵니다. ISBN이 같은 책은
+                기존 기록을 그대로 두고 빈 별점·감상문·완독일만 채워요.
+              </p>
+            </div>
+          </div>
+
+          {!bookitPreview && (
+            <button
+              type="button"
+              data-testid="bookit-import-button"
+              disabled={bookitImporting || coverRunning}
+              onClick={() => bookitFileInputRef.current?.click()}
+              className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition disabled:opacity-60"
+            >
+              {bookitImporting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Upload className="w-4 h-4" />
+              )}
+              북적북적 CSV 가져오기
+            </button>
+          )}
+          <input
+            ref={bookitFileInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            data-testid="bookit-file-input"
+            onChange={handleBookitFileSelected}
+            className="hidden"
+          />
+
+          {bookitPreview && (
+            <div
+              className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 space-y-2.5"
+              data-testid="bookit-preview"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200 break-all">
+                  {bookitPreview.fileName}
+                </p>
+                <p className="text-[11px] text-emerald-800 dark:text-emerald-300 mt-0.5">
+                  총{' '}
+                  <span className="font-extrabold" data-testid="bookit-preview-total">
+                    {bookitPreview.plan.total}
+                  </span>
+                  권을 읽었어요.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5 text-center">
+                <div className="rounded-lg bg-white/80 dark:bg-zinc-900/70 border border-emerald-200/70 dark:border-emerald-900/50 px-1 py-1.5">
+                  <p className="text-[10px] text-zinc-500 dark:text-zinc-400">새 책</p>
+                  <p
+                    className="text-sm font-extrabold tabular-nums text-emerald-700 dark:text-emerald-300"
+                    data-testid="bookit-preview-new"
+                  >
+                    {bookitPreview.plan.addedCount}권
+                  </p>
+                </div>
+                <div className="rounded-lg bg-white/80 dark:bg-zinc-900/70 border border-emerald-200/70 dark:border-emerald-900/50 px-1 py-1.5">
+                  <p className="text-[10px] text-zinc-500 dark:text-zinc-400">기존 보강</p>
+                  <p
+                    className="text-sm font-extrabold tabular-nums text-sky-700 dark:text-sky-300"
+                    data-testid="bookit-preview-enhanced"
+                  >
+                    {bookitPreview.plan.enhancedCount}권
+                  </p>
+                </div>
+                <div className="rounded-lg bg-white/80 dark:bg-zinc-900/70 border border-emerald-200/70 dark:border-emerald-900/50 px-1 py-1.5">
+                  <p className="text-[10px] text-zinc-500 dark:text-zinc-400">중복 건너뜀</p>
+                  <p
+                    className="text-sm font-extrabold tabular-nums text-zinc-600 dark:text-zinc-300"
+                    data-testid="bookit-preview-skipped"
+                  >
+                    {bookitPreview.plan.skippedCount}권
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className="text-[11px] text-zinc-700 dark:text-zinc-300 space-y-0.5 leading-relaxed"
+                data-testid="bookit-preview-stats"
+              >
+                <p>
+                  완료 {bookitPreview.parsed.statusCounts.completed}권 · 읽는 중{' '}
+                  {bookitPreview.parsed.statusCounts.in_progress}권 · 중단{' '}
+                  {bookitPreview.parsed.statusCounts.dropped}권
+                </p>
+                <p>
+                  평점 {bookitPreview.parsed.ratingCount}권
+                  {bookitPreview.parsed.zeroRatingCount > 0
+                    ? ` (0점 ${bookitPreview.parsed.zeroRatingCount}건은 미평가 처리)`
+                    : ''}{' '}
+                  · 감상문 {bookitPreview.parsed.reviewCount}권
+                </p>
+              </div>
+
+              {bookitPreview.plan.previewExamples.length > 0 && (
+                <div className="rounded-lg bg-white/70 dark:bg-zinc-900/60 border border-emerald-200/60 dark:border-emerald-900/40 p-2">
+                  <p className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400">
+                    상위 {bookitPreview.plan.previewExamples.length}권 예시
+                  </p>
+                  <ul className="mt-1 space-y-1">
+                    {bookitPreview.plan.previewExamples.map((ex, idx) => (
+                      <li
+                        key={`${ex.title}-${idx}`}
+                        className="flex items-start justify-between gap-2 text-[11px] text-zinc-700 dark:text-zinc-300"
+                      >
+                        <span className="min-w-0 flex-1 break-words leading-snug">
+                          <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                            {ex.title}
+                          </span>
+                          {ex.author ? (
+                            <span className="text-zinc-500 dark:text-zinc-400"> · {ex.author}</span>
+                          ) : null}
+                          {ex.rating != null && (
+                            <span className="ml-1 text-amber-600 dark:text-amber-400">
+                              ★{ex.rating.toFixed(1)}
+                            </span>
+                          )}
+                          {ex.hasReview && (
+                            <span className="ml-1 text-emerald-600 dark:text-emerald-400">
+                              감상문
+                            </span>
+                          )}
+                        </span>
+                        <span
+                          className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                            ex.classification === 'new'
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300'
+                              : ex.classification === 'enhanced'
+                                ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300'
+                                : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400'
+                          }`}
+                        >
+                          {ex.classification === 'new'
+                            ? '새 책'
+                            : ex.classification === 'enhanced'
+                              ? '기존 보강'
+                              : '중복'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <label className="flex items-start gap-2 text-[11px] text-zinc-700 dark:text-zinc-300 leading-snug cursor-pointer">
+                <input
+                  type="checkbox"
+                  data-testid="bookit-auto-cover"
+                  checked={bookitAutoCover}
+                  onChange={(e) => setBookitAutoCover(e.target.checked)}
+                  className="mt-0.5 w-3.5 h-3.5 accent-emerald-600 shrink-0"
+                />
+                <span>
+                  표지도 자동으로 찾기 (선택 · 1권씩 차례로 검색해서 시간이 걸려요)
+                </span>
+              </label>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  data-testid="bookit-start-import"
+                  disabled={bookitImporting}
+                  onClick={confirmBookitImport}
+                  className="py-2.5 rounded-xl bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition disabled:opacity-60"
+                >
+                  {bookitImporting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  가져오기 시작
+                </button>
+                <button
+                  type="button"
+                  data-testid="bookit-cancel-import"
+                  disabled={bookitImporting}
+                  onClick={() => setBookitPreview(null)}
+                  className="py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-bold active:scale-95 transition disabled:opacity-60"
+                >
+                  취소
+                </button>
+              </div>
+            </div>
+          )}
+
+          {bookitResult && (
+            <div
+              className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2"
+              data-testid="bookit-result"
+            >
+              <div className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                  가져오기 완료
+                </p>
+              </div>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 break-all leading-relaxed">
+                {bookitResult.fileName} · 총 {bookitResult.total}권
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                <span
+                  className="text-[11px] font-bold px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                  data-testid="bookit-result-added"
+                >
+                  새 책 {bookitResult.added}권 추가
+                </span>
+                <span
+                  className="text-[11px] font-bold px-2 py-1 rounded-lg bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300"
+                  data-testid="bookit-result-enhanced"
+                >
+                  기존 {bookitResult.enhanced}권 보강
+                </span>
+                <span
+                  className="text-[11px] font-bold px-2 py-1 rounded-lg bg-zinc-200/80 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                  data-testid="bookit-result-skipped"
+                >
+                  중복 {bookitResult.skipped}권 건너뜀
+                </span>
+                <span
+                  className="text-[11px] font-bold px-2 py-1 rounded-lg bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+                  data-testid="bookit-result-review"
+                >
+                  감상문 포함 {bookitResult.reviewIncluded}권
+                </span>
+              </div>
+              {!bookitResult.cloudSynced && (
+                <p className="text-[11px] text-rose-600 dark:text-rose-400 break-words leading-relaxed">
+                  기기에는 저장했지만 클라우드 동기화에 실패했어요
+                  {bookitResult.cloudError ? `: ${bookitResult.cloudError}` : ''}. 위의 '지금
+                  전체 동기화'로 다시 시도할 수 있어요.
+                </p>
+              )}
+            </div>
+          )}
+
+          <div
+            className="rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3 space-y-2.5"
+            data-testid="bookit-cover-panel"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                표지 자동 채우기
+              </p>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed break-words">
+                표지가 비어 있는 책 {coverTargets.length}권의 표지를 ISBN으로 차례로 찾아요.
+                찾은 표지는 바로 저장되니 언제든 멈췄다 다시 시작할 수 있어요.
+              </p>
+            </div>
+
+            {coverRun && (
+              <div className="space-y-1.5" data-testid="bookit-cover-progress">
+                {coverRun.status === 'running' ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-600 dark:text-zinc-300">
+                      <span
+                        className="font-bold tabular-nums break-words"
+                        data-testid="bookit-cover-progress-label"
+                      >
+                        표지 검색 중 {coverRun.done} / {coverRun.total}…
+                      </span>
+                      <span className="shrink-0 tabular-nums">찾음 {coverRun.found}</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500 transition-all"
+                        style={{
+                          width: `${
+                            coverRun.total > 0
+                              ? Math.round((coverRun.done / coverRun.total) * 100)
+                              : 0
+                          }%`,
+                        }}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <p
+                    className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed break-words"
+                    data-testid="bookit-cover-summary"
+                  >
+                    {coverRun.noTargets
+                      ? '표지가 비어 있는 책이 없어요.'
+                      : `${coverRun.status === 'aborted' ? '중단됨' : '완료'} · 표지 찾음 ${
+                          coverRun.found
+                        }권 · 표지 없음 ${coverRun.notFound}권 · 실패 ${coverRun.failed}권${
+                          coverRun.remaining > 0 ? ` · 남은 ${coverRun.remaining}권` : ''
+                        }`}
+                    {coverRun.cloudFailed > 0
+                      ? ` · 클라우드 동기화 실패 ${coverRun.cloudFailed}건`
+                      : ''}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {coverRunning ? (
+              <button
+                type="button"
+                data-testid="bookit-cover-stop"
+                onClick={() => {
+                  coverAbortRef.current = true;
+                }}
+                className="w-full py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
+              >
+                <Square className="w-3.5 h-3.5" />
+                중단
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="bookit-cover-fill"
+                disabled={coverTargets.length === 0 || bookitImporting}
+                onClick={() => void runCoverFill(books)}
+                className="w-full py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition disabled:opacity-50"
+              >
+                <ImagePlus className="w-4 h-4" />
+                표지 없는 책 표지 채우기 ({coverTargets.length}권)
+              </button>
+            )}
+          </div>
         </section>
 
         {/* 5. App Refresh (Cache-busting reload for instant updates) */}

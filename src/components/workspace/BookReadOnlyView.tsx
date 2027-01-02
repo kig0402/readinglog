@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Copy,
   Edit3,
+  ExternalLink,
   FileText,
   Heart,
   ListChecks,
@@ -30,6 +31,7 @@ import {
   isShortStoryBook,
 } from '../../utils/readingUtils';
 import { buildQuoteDraftText } from '../../utils/harusayu';
+import { resolveWatchaTargetUrl } from '../../utils/watchaLink';
 import { BookCover } from '../common/BookCover';
 import { MediaBadge } from '../common/MediaBadge';
 import { HarusayuSendButton } from '../common/HarusayuSendButton';
@@ -42,6 +44,8 @@ interface BookReadOnlyViewProps {
   onEdit: () => void;
   onResumeBook: (bookId: string) => void;
   onToast: (msg: string) => void;
+  /** 상단 왓챠피디아 칩: 왓챠피디아 탭(네이티브 오버레이·웹 iframe)으로 해당 작품/검색을 바로 연다 */
+  onOpenWatcha: (url: string) => void;
 }
 
 export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
@@ -51,6 +55,7 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
   onEdit,
   onResumeBook,
   onToast,
+  onOpenWatcha,
 }) => {
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
   const [castOpen, setCastOpen] = useState(true);
@@ -58,6 +63,8 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
   const mediaType = getMediaType(book);
   const isBook = mediaType === 'book';
   const labels = getMediaActionLabels(mediaType);
+  // 1순위 왓챠피디아 작품 주소(watchaUrl), 없으면 제목 자동 검색 주소
+  const watchaTargetUrl = resolveWatchaTargetUrl(book);
   const shortStoryMode = isShortStoryBook(book);
   const sortedStories = getSortedShortStories(book);
   const sortedEpisodes = getSortedEpisodes(book);
@@ -194,6 +201,20 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
                     {book.genre}
                   </span>
+                )}
+                {watchaTargetUrl && (
+                  <a
+                    href={watchaTargetUrl}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onOpenWatcha(watchaTargetUrl);
+                    }}
+                    aria-label={`왓챠피디아에서 ${book.title} 보기`}
+                    className="ml-auto shrink-0 inline-flex items-center gap-0.5 whitespace-nowrap text-[11px] font-bold leading-none px-2 py-1 rounded-full bg-[#E0044E] hover:bg-[#C70045] text-white shadow-sm active:scale-95 transition"
+                  >
+                    왓챠피디아
+                    <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={2.5} />
+                  </a>
                 )}
               </div>
 

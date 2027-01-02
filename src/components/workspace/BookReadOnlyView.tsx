@@ -175,30 +175,32 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
               size="lg"
             />
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <MediaBadge mediaType={mediaType} />
+              {/* 뱃지 줄: 유형·상태·왓챠 칩은 절대 줄바꿈 없이 한 줄(높이 18px 통일),
+                  자리가 정말 모자랄 때는 긴 장르·단편집 뱃지 글자만 말줄임으로 줄인다. */}
+              <div className="flex items-center gap-1 flex-nowrap min-w-0">
+                <MediaBadge mediaType={mediaType} className="shrink-0 h-[18px] [&>svg]:w-2.5 [&>svg]:h-2.5" />
                 {book.status === 'completed' && (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
+                  <span className="shrink-0 whitespace-nowrap text-[10px] font-bold leading-[18px] px-1.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
                     {getStatusLabel('completed', mediaType)}
                   </span>
                 )}
                 {book.status === 'dropped' && (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300">
+                  <span className="shrink-0 whitespace-nowrap text-[10px] font-bold leading-[18px] px-1.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300">
                     {getStatusLabel('dropped', mediaType)}
                   </span>
                 )}
                 {book.status === 'in_progress' && (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-950/80 dark:text-sky-300">
+                  <span className="shrink-0 whitespace-nowrap text-[10px] font-bold leading-[18px] px-1.5 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-950/80 dark:text-sky-300">
                     {getStatusLabel('in_progress', mediaType)}
                   </span>
                 )}
                 {shortStoryMode && (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 tabular-nums">
+                  <span className="min-w-0 truncate text-[10px] font-bold leading-[18px] px-1.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 tabular-nums">
                     단편집 · 수록 단편 {sortedStories.length}편
                   </span>
                 )}
                 {book.genre && (
-                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
+                  <span className="min-w-0 truncate text-[10px] leading-[18px] px-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
                     {book.genre}
                   </span>
                 )}
@@ -210,10 +212,10 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
                       onOpenWatcha(watchaTargetUrl);
                     }}
                     aria-label={`왓챠피디아에서 ${book.title} 보기`}
-                    className="ml-auto shrink-0 inline-flex items-center gap-0.5 whitespace-nowrap text-[11px] font-bold leading-none px-2 py-1 rounded-full bg-[#E0044E] hover:bg-[#C70045] text-white shadow-sm active:scale-95 transition"
+                    className="ml-auto shrink-0 inline-flex items-center gap-0.5 h-[18px] whitespace-nowrap text-[10px] font-bold leading-none px-2 rounded-full bg-[#E0044E] hover:bg-[#C70045] text-white shadow-sm active:scale-95 transition"
                   >
-                    왓챠피디아
-                    <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={2.5} />
+                    왓챠
+                    <ExternalLink className="w-2.5 h-2.5 shrink-0" strokeWidth={2.5} />
                   </a>
                 )}
               </div>

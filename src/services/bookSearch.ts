@@ -141,7 +141,8 @@ export function inferGenreAndType(categoryName?: string): {
     cat.includes('world literature') ||
     cat.includes('foreign fiction') ||
     cat.includes('foreign literature') ||
-    cat.includes('translated fiction');
+    cat.includes('translated fiction') ||
+    /(american|british|english|french|german|russian|japanese|chinese|spanish|italian|nordic|latin american)\s+(fiction|literature|novels?)/.test(cat);
   if (isWorldLiterature) {
     return { genre: '세계문학', suggestedType: 'literature' };
   }
@@ -162,7 +163,9 @@ export function inferGenreAndType(categoryName?: string): {
   }
 
   // 4) 구분 표기가 없는 일반 소설·희곡·fiction/literature/novel
-  //    장르 칩 목록에 별도의 '소설'이 없고, 국내 독자 중심 기록장이므로 기본을 한국소설로 둔다.
+  //    "Fiction"·"Literature"·"Novel"·"소설"·"희곡"만으로는 한국소설인지 세계문학인지
+  //    확정할 수 없다(Google Books는 한국에서 출간된 외국소설에도 "Fiction"만 돌려준다).
+  //    따라서 한국소설로도 세계문학으로도 몰아넣지 않고 장르 미지정('')으로 둔다.
   if (
     cat.includes('소설') ||
     cat.includes('희곡') ||
@@ -171,7 +174,7 @@ export function inferGenreAndType(categoryName?: string): {
     hasLatinToken('novel') ||
     hasLatinToken('novels')
   ) {
-    return { genre: '한국소설', suggestedType: 'literature' };
+    return { genre: '', suggestedType: 'literature' };
   }
   if (cat.includes('시/') || cat.includes('에세이') || cat.includes('poetry') || cat.includes('essay')) {
     return { genre: '시/에세이', suggestedType: 'literature' };

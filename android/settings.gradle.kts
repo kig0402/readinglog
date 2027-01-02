@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "ReadingLog"
+rootProject.name = "MediaLog"
 include(":app")

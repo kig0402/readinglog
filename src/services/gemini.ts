@@ -1,4 +1,4 @@
-import { GoogleGenAI, type GoogleGenAIRequestOptions } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, type GenerateContentResponse } from '@google/genai';
 import { AiChatMessage, AiPersona, ReadingBook } from '../types/reading';
 import {
   getMediaLabel,
@@ -9,9 +9,29 @@ import {
   isShortStoryBook,
 } from '../utils/readingUtils';
 
-const GEMINI_MODEL = 'gemini-helium';
-/** AI 토론 답변 한 번의 최대 출력 토큰 — 길게 늘어지는 응답으로 오래 기다리지 않도록 상한을 둔다. */
-const DISCUSSION_MAX_OUTPUT_TOKENS = 2048;
+/**
+ * 1순위 모델 — Gemini 3.5 Flash-Lite.
+ * 공식 문서상 가장 빠르고 저렴한 표준 Flash 모델이고, 기본 생각 수준이 `minimal` 이라 첫 글자가 즉시 온다.
+ * 무료 등급에서도 쓸 수 있으며 종료 예고가 없다. (gemini-2.5-flash 는 2026-12-01 부로 이 모델로 자동 연결된다.)
+ */
+const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+/**
+ * 2순위 대체 모델 — Gemini Helium.
+ * 무료 등급에서 쓸 수 있지만 기본 생각 수준이 `high` 라 그대로 부르면 첫 글자가 늦다. 그래서 `low` 로 낮춰 부른다.
+ */
+const BACKUP_MODEL = 'gemini-helium';
+
+/**
+ * AI 토론 스트리밍의 첫 글자 제한 시간. 이 안에 첫 글자가 오지 않으면 그 시도를 접고 즉시 다음 대체안으로 넘어간다.
+ * (예전에는 첫 응답이 없을 때 화면의 45초 안전 타이머까지 그대로 기다려야 했다.)
+ */
+const STREAM_FIRST_TEXT_TIMEOUT_MS = 12_000;
+/** 비스트리밍 대체안은 첫 글자 대신 응답 전체를 기다린다. */
+const NON_STREAM_RESPONSE_TIMEOUT_MS = 12_000;
+/**
+ * 출력 토큰 상한을 따로 두지 않는다. Gemini 4(Helium)는 생각 토큰까지 `max_output_tokens` 안에 들어가서
+ * 작은 상한(예: 2048)을 두면 생각만 하다가 상태 `incomplete` 로 잘려 빈 응답이 될 수 있다(공식 문서).
+ */
 
 function createClient(apiKey: string): GoogleGenAI {
   const key = apiKey.trim();
@@ -268,6 +288,7 @@ export type GeminiErrorKind =
   | 'network'
   | 'empty'
   | 'aborted'
+  | 'timeout'
   | 'unknown';
 
 /** 사용자에게 그대로 보여 줄 수 있는 한국어 메시지와 분류를 담은 오류 */
@@ -284,12 +305,6 @@ export class GeminiDiscussionError extends Error {
     this.detail = opts?.detail;
   }
 }
-
-type DiscussionGenerationConfig = {
-  max_output_tokens?: number;
-  thinking_level?: 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
-  thinking_summaries?: 'auto' | 'none';
-};
 
 interface RawErrorInfo {
   name: string;
@@ -343,6 +358,22 @@ function readRawError(err: unknown): RawErrorInfo {
       // 본문이 JSON이 아니면 무시
     }
   }
+  // GenerateContent 경로의 오류(ApiError)는 서버 응답 JSON 을 message 문자열에 그대로 담고 있다.
+  if (!detail && message.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(message) as { error?: { message?: unknown } };
+      const inner = parsed && parsed.error && parsed.error.message;
+      if (typeof inner === 'string' && inner.trim()) detail = inner.trim();
+    } catch {
+      // JSON 이 아니면 무시
+    }
+  }
+  if (detail) detail = detail.replace(/\s+/g, ' ').trim();
+  // HTTP 상태 코드를 함께 남겨 화면에서 원인을 더 분명히 알 수 있게 한다.
+  if (status !== undefined && detail && !detail.includes(`HTTP ${status}`) && !detail.startsWith(`${status} `)) {
+    detail = `HTTP ${status} · ${detail}`;
+  }
+  if (!detail && status !== undefined) detail = `HTTP ${status}`;
   if (detail && detail.length > 200) detail = `${detail.slice(0, 197)}…`;
   return { name, message, status, detail };
 }
@@ -361,6 +392,18 @@ function classifyGeminiError(err: unknown): GeminiDiscussionError {
     return new GeminiDiscussionError('aborted', '요청이 취소되었어요.', {
       status: info.status,
       detail: info.detail,
+    });
+  }
+  if (
+    info.status === 408 ||
+    info.name === 'TimeoutError' ||
+    info.name === 'APIConnectionTimeoutError' ||
+    info.name === 'RequestTimeoutError' ||
+    /TIMED? ?OUT|DEADLINE_EXCEEDED|시간 초과/.test(hay)
+  ) {
+    return new GeminiDiscussionError('timeout', 'AI 응답이 제때 오지 않았어요. 잠시 후 다시 시도해 주세요.', {
+      status: info.status,
+      detail: info.detail || info.message || undefined,
     });
   }
   if (
@@ -404,7 +447,7 @@ function classifyGeminiError(err: unknown): GeminiDiscussionError {
       { status: info.status, detail: info.detail }
     );
   }
-  if (/FAILED TO FETCH|NETWORK|CONNECTION|LOAD FAILED|TIMEOUT|시간 초과/.test(hay)) {
+  if (/FAILED TO FETCH|NETWORK|CONNECTION|LOAD FAILED|시간 초과/.test(hay)) {
     return new GeminiDiscussionError('network', '네트워크 연결을 확인한 뒤 다시 시도해 주세요.', {
       status: info.status,
       detail: info.detail || info.message || undefined,
@@ -454,187 +497,241 @@ function buildDiscussionInput(
   return { systemInstruction, input };
 }
 
-function buildDiscussionRequestOptions(signal?: AbortSignal): GoogleGenAIRequestOptions {
+interface DiscussionAttemptPlan {
+  model: string;
+  /** true 면 generateContentStream(SSE) 스트리밍, false 면 generateContent 한 번 호출 */
+  streaming: boolean;
+  /** 이 모델만 생각 수준을 낮춰 부른다. (1순위 Flash-Lite 는 기본이 minimal 이라 지정하지 않는다) */
+  thinkingLevel?: ThinkingLevel;
+  /** 이 시도에 허용하는 대기 시간 — 스트리밍은 첫 글자까지, 비스트리밍은 응답 전체까지 */
+  timeoutMs: number;
+  /** 오류 안내에 남길 이 시도의 짧은 이름 */
+  label: string;
+}
+
+/**
+ * AI 토론 응답 시도 순서.
+ * 1) 빠르고 검증된 Flash-Lite 스트리밍 (기본 생각 수준 minimal)
+ * 2) 다른 모델(Helium, 생각 low) 스트리밍
+ * 3) Flash-Lite 비스트리밍
+ * 세 시도의 최대 대기 합(12 + 12 + 12 = 36초)은 화면의 45초 안전 타이머보다 짧아,
+ * 사용자가 45초 동안 아무 반응 없이 기다리는 일이 생기지 않는다.
+ */
+const DISCUSSION_ATTEMPTS: DiscussionAttemptPlan[] = [
+  {
+    model: GEMINI_MODEL,
+    streaming: true,
+    timeoutMs: STREAM_FIRST_TEXT_TIMEOUT_MS,
+    label: GEMINI_MODEL,
+  },
+  {
+    model: BACKUP_MODEL,
+    thinkingLevel: ThinkingLevel.LOW,
+    streaming: true,
+    timeoutMs: STREAM_FIRST_TEXT_TIMEOUT_MS,
+    label: BACKUP_MODEL,
+  },
+  {
+    model: GEMINI_MODEL,
+    streaming: false,
+    timeoutMs: NON_STREAM_RESPONSE_TIMEOUT_MS,
+    label: `${GEMINI_MODEL}(비스트리밍)`,
+  },
+];
+
+/** 사고 과정(thought) 조각이 섞여 있어도 최종 답변 글자만 골라 낸다. */
+function extractResponseText(response: GenerateContentResponse | undefined | null): string {
+  const parts = response?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return '';
+  let text = '';
+  for (const part of parts) {
+    if (part && typeof part.text === 'string' && !part.thought) text += part.text;
+  }
+  return text;
+}
+
+/** 빈 응답일 때 왜 비었는지(안전 차단·잘림 등)를 한 줄로 남긴다. */
+function describeEmptyResponse(response: GenerateContentResponse | undefined | null): string | undefined {
+  const bits: string[] = [];
+  const blockReason = response?.promptFeedback?.blockReason;
+  if (blockReason) bits.push(`blockReason=${blockReason}`);
+  const candidate = response?.candidates?.[0];
+  if (candidate?.finishReason) bits.push(`finishReason=${candidate.finishReason}`);
+  return bits.length ? bits.join(', ') : undefined;
+}
+
+function createAttemptTimeoutError(plan: DiscussionAttemptPlan): GeminiDiscussionError {
+  const seconds = Math.round(plan.timeoutMs / 1000);
+  return new GeminiDiscussionError(
+    'timeout',
+    'AI가 제때 응답을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.',
+    { detail: `${seconds}초 동안 ${plan.streaming ? '첫 글자' : '응답'} 없음` }
+  );
+}
+
+function buildGenerationConfig(
+  plan: DiscussionAttemptPlan,
+  request: { systemInstruction: string },
+  signal: AbortSignal
+) {
   return {
-    signal,
-    // 오류(429·5xx 등)가 나면 SDK가 오래 조용히 재시도하지 않고 바로 오류 말풍선으로 안내한다.
-    retries: { strategy: 'none' },
+    systemInstruction: request.systemInstruction,
+    abortSignal: signal,
+    ...(plan.thinkingLevel ? { thinkingConfig: { thinkingLevel: plan.thinkingLevel } } : {}),
   };
 }
 
-interface StepLike {
-  type?: string;
-  content?: Array<{ type?: string; text?: string }>;
-}
-
-function extractModelOutputText(steps: readonly unknown[]): string {
-  const parts: string[] = [];
-  for (const raw of steps) {
-    const step = raw as StepLike | null;
-    if (!step || step.type !== 'model_output' || !Array.isArray(step.content)) continue;
-    for (const item of step.content) {
-      if (item && item.type === 'text' && typeof item.text === 'string') parts.push(item.text);
-    }
-  }
-  return parts.join('').trim();
-}
-
-function buildStreamEventError(error?: { code?: string; message?: string }): GeminiDiscussionError {
-  const code = (error?.code || '').toString().trim();
-  const message = (error?.message || '').toString().trim();
-  const hay = `${code} ${message}`.toUpperCase();
-  const detail = message || code || undefined;
-
-  if (/RESOURCE_EXHAUSTED|RATE[_ ]?LIMIT|TOO MANY REQUESTS|QUOTA|\b429\b/.test(hay)) {
-    return new GeminiDiscussionError(
-      'rate_limit',
-      '요청이 너무 많거나 사용 한도를 넘었어요. 잠시 후 다시 시도해 주세요.',
-      { detail }
-    );
-  }
-  if (/UNAUTHENTICATED|PERMISSION_DENIED|API[_ ]?KEY|UNAUTHORIZED|FORBIDDEN|\b401\b|\b403\b/.test(hay)) {
-    return new GeminiDiscussionError(
-      'auth',
-      'Gemini API 키가 올바르지 않거나 권한이 없어요. 설정에서 API 키를 확인해 주세요.',
-      { detail }
-    );
-  }
-  if (/INVALID_ARGUMENT|UNSUPPORTED|\b400\b/.test(hay)) {
-    return new GeminiDiscussionError('invalid_request', 'AI 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.', {
-      detail,
-    });
-  }
-  return new GeminiDiscussionError('server', 'Gemini가 답변을 만들다가 문제가 생겼어요. 다시 시도해 주세요.', {
-    detail,
-  });
-}
-
-async function runDiscussionStreamingAttempt(
+/** 한 번의 스트리밍 시도 — 첫 글자가 timeoutMs 안에 오지 않으면 요청을 끊고 시간 초과로 끝낸다. */
+async function runStreamingAttempt(
   ai: GoogleGenAI,
+  plan: DiscussionAttemptPlan,
   request: { systemInstruction: string; input: string },
-  config: DiscussionGenerationConfig,
   options: BookDiscussionStreamOptions,
-  markTextReceived: () => void
+  onFirstText: () => void
 ): Promise<string> {
-  options.onStageChange?.('thinking');
+  const outerSignal = options.signal;
+  if (outerSignal?.aborted) throw new GeminiDiscussionError('aborted', '요청이 취소되었어요.');
 
-  const stream = await ai.interactions.create(
-    {
-      model: GEMINI_MODEL,
-      system_instruction: request.systemInstruction,
-      input: request.input,
-      generation_config: config,
-      store: false,
-      stream: true,
-    },
-    buildDiscussionRequestOptions(options.signal)
-  );
+  const controller = new AbortController();
+  const onOuterAbort = () => controller.abort();
+  outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
+
+  let timedOut = false;
+  let textStarted = false;
+  const timer = window.setTimeout(() => {
+    if (!textStarted) {
+      timedOut = true;
+      controller.abort();
+    }
+  }, plan.timeoutMs);
 
   let fullText = '';
-  let sawThoughtStage = false;
+  let lastResponse: GenerateContentResponse | undefined;
+  try {
+    const stream = await ai.models.generateContentStream({
+      model: plan.model,
+      contents: request.input,
+      config: buildGenerationConfig(plan, request, controller.signal),
+    });
 
-  for await (const event of stream) {
-    if (options.signal?.aborted) break;
-    if (!event || typeof event !== 'object') continue;
-
-    switch (event.event_type) {
-      case 'step.start': {
-        if (event.step?.type === 'thought' && !sawThoughtStage && !fullText) {
-          sawThoughtStage = true;
-          options.onStageChange?.('thought');
+    for await (const chunk of stream) {
+      if (outerSignal?.aborted) break;
+      lastResponse = chunk;
+      const piece = extractResponseText(chunk);
+      if (piece) {
+        if (!textStarted) {
+          textStarted = true;
+          window.clearTimeout(timer);
+          onFirstText();
+          options.onStageChange?.('streaming');
         }
-        break;
+        fullText += piece;
+        options.onTextDelta?.(piece, fullText);
       }
-      case 'step.delta': {
-        const delta = event.delta;
-        if (!delta) break;
-        if (delta.type === 'text' && typeof delta.text === 'string' && delta.text.length > 0) {
-          const isFirstText = fullText.length === 0;
-          fullText += delta.text;
-          if (isFirstText) {
-            markTextReceived();
-            options.onStageChange?.('streaming');
-          }
-          options.onTextDelta?.(delta.text, fullText);
-        } else if (delta.type === 'thought_summary' && !sawThoughtStage && !fullText) {
-          sawThoughtStage = true;
-          options.onStageChange?.('thought');
-        }
-        break;
-      }
-      case 'error': {
-        throw buildStreamEventError(event.error);
-      }
-      case 'interaction.completed': {
-        const status = event.interaction?.status;
-        if (status === 'failed' || status === 'cancelled' || status === 'budget_exceeded') {
-          throw new GeminiDiscussionError('server', 'Gemini 응답이 중간에 멈췄어요. 다시 시도해 주세요.', {
-            detail: status,
-          });
-        }
-        // 텍스트 델타 없이 최종 스텝에만 본문이 담겨 오는 경우를 대비한 안전장치
-        if (!fullText && status === 'completed' && Array.isArray(event.interaction?.steps)) {
-          const recovered = extractModelOutputText(event.interaction.steps);
-          if (recovered) {
-            fullText = recovered;
-            markTextReceived();
-            options.onStageChange?.('streaming');
-            options.onTextDelta?.(recovered, fullText);
-          }
-        }
-        break;
-      }
-      case 'interaction.status_update': {
-        const status = event.status;
-        if (status === 'failed' || status === 'cancelled' || status === 'budget_exceeded') {
-          throw new GeminiDiscussionError('server', 'Gemini 응답이 중간에 멈췄어요. 다시 시도해 주세요.', {
-            detail: status,
-          });
-        }
-        break;
-      }
-      default:
-        break;
     }
+  } catch (err) {
+    if (outerSignal?.aborted) throw new GeminiDiscussionError('aborted', '요청이 취소되었어요.');
+    if (timedOut && !textStarted) throw createAttemptTimeoutError(plan);
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+    outerSignal?.removeEventListener('abort', onOuterAbort);
   }
 
-  if (options.signal?.aborted) {
-    throw new GeminiDiscussionError('aborted', '요청이 취소되었어요.');
+  if (outerSignal?.aborted) throw new GeminiDiscussionError('aborted', '요청이 취소되었어요.');
+  if (!fullText.trim()) {
+    throw new GeminiDiscussionError('empty', 'Gemini가 빈 응답을 보냈어요. 다시 시도해 주세요.', {
+      detail: describeEmptyResponse(lastResponse),
+    });
   }
-
-  return fullText.trim();
+  return fullText;
 }
 
-async function runDiscussionNonStreamingAttempt(
+/** 한 번의 비스트리밍 시도 — 응답 전체가 timeoutMs 안에 오지 않으면 요청을 끊는다. */
+async function runNonStreamingAttempt(
   ai: GoogleGenAI,
+  plan: DiscussionAttemptPlan,
   request: { systemInstruction: string; input: string },
-  config: DiscussionGenerationConfig | undefined,
-  options: BookDiscussionStreamOptions
+  options: BookDiscussionStreamOptions,
+  onFirstText: () => void
 ): Promise<string> {
-  const base = {
-    model: GEMINI_MODEL,
-    system_instruction: request.systemInstruction,
-    input: request.input,
-    store: false,
-  };
-  const interaction = config
-    ? await ai.interactions.create(
-        { ...base, generation_config: config },
-        buildDiscussionRequestOptions(options.signal)
-      )
-    : await ai.interactions.create(base, buildDiscussionRequestOptions(options.signal));
-  return (interaction.output_text || '').trim();
+  const outerSignal = options.signal;
+  if (outerSignal?.aborted) throw new GeminiDiscussionError('aborted', '요청이 취소되었어요.');
+
+  const controller = new AbortController();
+  const onOuterAbort = () => controller.abort();
+  outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
+
+  let timedOut = false;
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, plan.timeoutMs);
+
+  try {
+    const response = await ai.models.generateContent({
+      model: plan.model,
+      contents: request.input,
+      config: buildGenerationConfig(plan, request, controller.signal),
+    });
+    if (outerSignal?.aborted) throw new GeminiDiscussionError('aborted', '요청이 취소되었어요.');
+    const text = extractResponseText(response).trim();
+    if (!text) {
+      throw new GeminiDiscussionError('empty', 'Gemini가 빈 응답을 보냈어요. 다시 시도해 주세요.', {
+        detail: describeEmptyResponse(response),
+      });
+    }
+    onFirstText();
+    options.onStageChange?.('streaming');
+    options.onTextDelta?.(text, text);
+    return text;
+  } catch (err) {
+    if (outerSignal?.aborted) throw new GeminiDiscussionError('aborted', '요청이 취소되었어요.');
+    if (timedOut) throw createAttemptTimeoutError(plan);
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+    outerSignal?.removeEventListener('abort', onOuterAbort);
+  }
 }
 
-function isFallbackEligible(err: GeminiDiscussionError): boolean {
-  return err.kind === 'empty' || err.kind === 'invalid_request' || err.kind === 'server';
+interface AttemptFailureRecord {
+  plan: DiscussionAttemptPlan;
+  failure: GeminiDiscussionError;
+}
+
+/**
+ * 모든 시도가 실패했을 때 보여 줄 오류를 고른다.
+ * 마지막 실패가 '시간 초과·빈 응답'이면 그 앞에 있던 더 구체적인 원인(한도 초과·모델 없음 등)을 우선 보여 주고,
+ * 어느 모델에서 무엇이 있었는지 한 줄로 남긴다.
+ */
+function pickFinalFailure(records: AttemptFailureRecord[]): GeminiDiscussionError {
+  const specific = [...records]
+    .reverse()
+    .find((r) => r.failure.kind !== 'timeout' && r.failure.kind !== 'empty');
+  const primary = (specific ?? records[records.length - 1]).failure;
+  const trail = records
+    .map((r) => `${r.plan.label}: ${r.failure.detail || r.failure.kind}`)
+    .join(' → ');
+  return new GeminiDiscussionError(
+    primary.kind,
+    primary.kind === 'timeout'
+      ? 'AI가 제때 응답을 시작하지 못했어요. 네트워크를 확인하거나 잠시 후 다시 시도해 주세요.'
+      : primary.message,
+    {
+      status: primary.status,
+      detail: trail.length > 220 ? `${trail.slice(0, 217)}…` : trail,
+    }
+  );
 }
 
 /**
  * AI 토론 답변을 실시간 스트리밍으로 받는다.
- * - stream: true 로 호출해 텍스트가 생성되는 즉시 onTextDelta 로 전달한다.
- * - 스트리밍이 빈 응답·미지원 오류로 실패하면(취소·인증·한도·네트워크 오류 제외) 비스트리밍으로 1회 폴백한다.
- * - thinking_level: 'low' 는 응답 지연을 줄이기 위한 설정이며, 서버가 지원하지 않아 400이 나면 빼고 다시 시도한다.
+ * - 1순위: Gemini 3.5 Flash-Lite `generateContentStream`(SSE) — 첫 글자가 오면 즉시 onTextDelta 로 전달한다.
+ * - 12초 안에 첫 글자가 오지 않거나, 모델이 없거나(404), 일시 오류·빈 응답·한도 초과이면
+ *   곧바로 다음 대체안(Helium 생각 low 스트리밍 → Flash-Lite 비스트리밍)으로 넘어간다.
+ * - 사용자가 '응답 중지'를 누르거나(abort) 인증·네트워크 오류면 대체안 없이 바로 안내한다.
+ * - 이미 글자가 일부라도 화면에 나온 뒤의 실패는 다른 모델로 이어 붙이지 않고 바로 안내한다.
  */
 export async function sendBookDiscussionMessageStream(
   apiKey: string,
@@ -647,76 +744,39 @@ export async function sendBookDiscussionMessageStream(
   const { systemInstruction, input } = buildDiscussionInput(book, history, userMessage, options);
   const request = { systemInstruction, input };
 
-  const streamingConfigs: DiscussionGenerationConfig[] = [
-    { max_output_tokens: DISCUSSION_MAX_OUTPUT_TOKENS, thinking_level: 'low' },
-    { max_output_tokens: DISCUSSION_MAX_OUTPUT_TOKENS },
-  ];
+  const records: AttemptFailureRecord[] = [];
 
-  let streamedAnyText = false;
-  let streamFailure: GeminiDiscussionError | null = null;
+  for (const plan of DISCUSSION_ATTEMPTS) {
+    if (options.signal?.aborted) throw new GeminiDiscussionError('aborted', '요청이 취소되었어요.');
+    options.onStageChange?.('thinking');
 
-  for (let i = 0; i < streamingConfigs.length; i++) {
-    const config = streamingConfigs[i];
     let textReceivedThisAttempt = false;
+    const markTextReceived = () => {
+      textReceivedThisAttempt = true;
+    };
+
     try {
-      const text = await runDiscussionStreamingAttempt(ai, request, config, options, () => {
-        textReceivedThisAttempt = true;
-        streamedAnyText = true;
-      });
-      if (text) return text;
-      streamFailure = new GeminiDiscussionError('empty', 'Gemini가 빈 응답을 보냈어요. 다시 시도해 주세요.');
-      break;
+      const text = plan.streaming
+        ? await runStreamingAttempt(ai, plan, request, options, markTextReceived)
+        : await runNonStreamingAttempt(ai, plan, request, options, markTextReceived);
+      const trimmed = text.trim();
+      if (trimmed) return trimmed;
+      throw new GeminiDiscussionError('empty', 'Gemini가 빈 응답을 보냈어요. 다시 시도해 주세요.');
     } catch (err) {
       const failure = classifyGeminiError(err);
       if (failure.kind === 'aborted' || options.signal?.aborted) throw failure;
-      streamFailure = failure;
-      // thinking_level 때문에 400이 났고 아직 글자가 오지 않았다면 thinking 옵션만 빼고 한 번 더 스트리밍 시도
-      if (i === 0 && config.thinking_level && failure.kind === 'invalid_request' && !textReceivedThisAttempt) {
-        continue;
-      }
-      break;
+      // 이미 글자가 화면에 나온 뒤의 실패는 다른 모델의 답변을 이어 붙이지 않고 바로 안내한다.
+      if (textReceivedThisAttempt) throw failure;
+      records.push({ plan, failure });
+      // 키·네트워크처럼 모델을 바꿔도 해결되지 않는 오류는 대체안 없이 바로 안내한다.
+      if (failure.kind === 'auth' || failure.kind === 'network') throw failure;
     }
   }
 
-  if (!streamFailure) {
-    throw new GeminiDiscussionError('unknown', 'AI 응답을 받지 못했어요. 잠시 후 다시 시도해 주세요.');
-  }
-
-  // 취소·인증·한도·네트워크 오류, 또는 이미 일부 글자가 온 뒤의 오류는 폴백하지 않고 바로 안내한다.
-  if (!isFallbackEligible(streamFailure) || options.signal?.aborted || streamedAnyText) {
-    throw streamFailure;
-  }
-
-  // 비스트리밍 1회 폴백: 같은 상한 설정으로 시도하고, 형식 오류가 나면 generation_config 없이 마지막 한 번 더 시도한다.
-  const fallbackConfigs: Array<DiscussionGenerationConfig | undefined> = [
-    { max_output_tokens: DISCUSSION_MAX_OUTPUT_TOKENS },
-    undefined,
-  ];
-  let fallbackFailure: GeminiDiscussionError | null = null;
-
-  for (let i = 0; i < fallbackConfigs.length; i++) {
-    const config = fallbackConfigs[i];
-    try {
-      const text = await runDiscussionNonStreamingAttempt(ai, request, config, options);
-      if (!text) {
-        fallbackFailure = new GeminiDiscussionError('empty', 'Gemini가 빈 응답을 보냈어요. 다시 시도해 주세요.');
-        break;
-      }
-      options.onStageChange?.('streaming');
-      options.onTextDelta?.(text, text);
-      return text;
-    } catch (err) {
-      const failure = classifyGeminiError(err);
-      if (failure.kind === 'aborted' || options.signal?.aborted) throw failure;
-      fallbackFailure = failure;
-      if (i === 0 && config && failure.kind === 'invalid_request') continue;
-      break;
-    }
-  }
-
-  throw fallbackFailure || streamFailure;
+  throw pickFinalFailure(records);
 }
 
+/** AI 토론 답변을 한 번에 받는다 (스트리밍을 쓸 수 없는 곳에서 사용). */
 export async function sendBookDiscussionMessage(
   apiKey: string,
   book: ReadingBook,
@@ -730,14 +790,13 @@ export async function sendBookDiscussionMessage(
   const ai = createClient(apiKey);
   const { systemInstruction, input } = buildDiscussionInput(book, history, userMessage, options);
 
-  const interaction = await ai.interactions.create({
+  const response = await ai.models.generateContent({
     model: GEMINI_MODEL,
-    system_instruction: systemInstruction,
-    input,
-    store: false,
+    contents: input,
+    config: { systemInstruction },
   });
 
-  const text = interaction.output_text?.trim();
+  const text = extractResponseText(response).trim();
   if (!text) {
     throw new Error('Gemini로부터 빈 응답을 받았습니다. 잠시 후 다시 시도해 주세요.');
   }
@@ -768,13 +827,12 @@ export async function summarizeDiscussion(
 [대화 원문]
 ${conversation}`;
 
-  const interaction = await ai.interactions.create({
+  const response = await ai.models.generateContent({
     model: GEMINI_MODEL,
-    input: prompt,
-    store: false,
+    contents: prompt,
   });
 
-  const raw = (interaction.output_text || '').trim();
+  const raw = extractResponseText(response).trim();
   const jsonMatch = raw.match(/\{[\s\S]*\}/);
   if (jsonMatch) {
     try {
@@ -815,13 +873,12 @@ export async function refineTocToChapters(
 [원본 목차]
 ${rawToc}`;
 
-  const interaction = await ai.interactions.create({
+  const response = await ai.models.generateContent({
     model: GEMINI_MODEL,
-    input: prompt,
-    store: false,
+    contents: prompt,
   });
 
-  return parseChapterArray(interaction.output_text || '');
+  return parseChapterArray(extractResponseText(response));
 }
 
 export async function extractChaptersFromImage(
@@ -837,20 +894,25 @@ export async function extractChaptersFromImage(
 
 반드시 JSON 문자열 배열로만 응답하세요 (예: ["1장. 첫 번째 주제", "2장. 두 번째 주제"]).`;
 
-  const interaction = await ai.interactions.create({
+  const response = await ai.models.generateContent({
     model: GEMINI_MODEL,
-    input: [
-      { type: 'text', text: prompt },
+    contents: [
       {
-        type: 'image',
-        data: base64Data,
-        mime_type: mimeType as 'image/jpeg' | 'image/png' | 'image/webp',
+        role: 'user',
+        parts: [
+          { text: prompt },
+          {
+            inlineData: {
+              data: base64Data,
+              mimeType: mimeType as 'image/jpeg' | 'image/png' | 'image/webp',
+            },
+          },
+        ],
       },
     ],
-    store: false,
   });
 
-  return parseChapterArray(interaction.output_text || '');
+  return parseChapterArray(extractResponseText(response));
 }
 
 function parseChapterArray(rawText: string): string[] {
@@ -875,13 +937,44 @@ function parseChapterArray(rawText: string): string[] {
     .filter((line) => line.length > 0 && line.length < 120);
 }
 
+/**
+ * 설정의 'API 키 테스트'.
+ * AI 토론과 같은 1순위 모델(Flash-Lite)로 확인하고, 그 모델을 부를 수 없을 때만(없는 모델·일시 오류)
+ * 2순위 모델(Helium, 생각 low)로 한 번 더 확인한다. 키 오류·한도 초과·네트워크 오류는 바로 알린다.
+ */
 export async function testGeminiApiKey(apiKey: string): Promise<boolean> {
   const ai = createClient(apiKey);
-  const interaction = await ai.interactions.create({
-    model: GEMINI_MODEL,
-    input: 'Reply with OK',
-    generation_config: { max_output_tokens: 16 },
-    store: false,
-  });
-  return Boolean(interaction.output_text);
+  const plans: Array<{ model: string; thinkingLevel?: ThinkingLevel }> = [
+    { model: GEMINI_MODEL },
+    { model: BACKUP_MODEL, thinkingLevel: ThinkingLevel.LOW },
+  ];
+
+  let lastFailure: GeminiDiscussionError | null = null;
+  for (const plan of plans) {
+    try {
+      const response = await ai.models.generateContent({
+        model: plan.model,
+        contents: 'Reply with OK',
+        config: plan.thinkingLevel
+          ? { thinkingConfig: { thinkingLevel: plan.thinkingLevel } }
+          : undefined,
+      });
+      if (extractResponseText(response).trim()) return true;
+      lastFailure = new GeminiDiscussionError('empty', 'Gemini가 빈 응답을 보냈어요. 다시 시도해 주세요.', {
+        detail: describeEmptyResponse(response),
+      });
+    } catch (err) {
+      const failure = classifyGeminiError(err);
+      lastFailure = failure;
+      if (
+        failure.kind === 'auth' ||
+        failure.kind === 'rate_limit' ||
+        failure.kind === 'network' ||
+        failure.kind === 'aborted'
+      ) {
+        throw err;
+      }
+    }
+  }
+  throw lastFailure ?? new GeminiDiscussionError('unknown', 'AI 응답을 받지 못했어요. 잠시 후 다시 시도해 주세요.');
 }

@@ -62,6 +62,9 @@ export default function App() {
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const [calendarTodaySignal, setCalendarTodaySignal] = useState(0);
+  // 작품 상세의 '왓챠피디아' 칩으로 들어올 때 왓챠피디아 탭 iframe에 바로 띄울 주소(웹·구 APK).
+  // null이면 기존처럼 왓챠피디아 홈을 띄운다.
+  const [watchaDeepLinkUrl, setWatchaDeepLinkUrl] = useState<string | null>(null);
 
   // ---- 보관함(Archive) 필터·스크롤 상태 ----
   // 작품 상세를 열거나 다른 탭을 다녀와도(컴포넌트가 언마운트돼도) 직전 필터와 스크롤 위치가
@@ -515,8 +518,12 @@ export default function App() {
     }
     if (tab === activeTabRef.current) {
       if (tab === 'calendar') setCalendarTodaySignal((n) => n + 1);
+      // 같은 왓챠피디아 탭을 다시 누르면 작품 바로가기 주소를 지우고 홈을 보여준다.
+      if (tab === 'watcha') setWatchaDeepLinkUrl(null);
       return;
     }
+    // 왓챠피디아 탭을 떠나면 작품 바로가기 주소는 지운다(다음에 탭으로 들어오면 홈부터).
+    if (activeTabRef.current === 'watcha') setWatchaDeepLinkUrl(null);
     if (tab === 'watcha') {
       // 왓챠피디아 탭은 뷰포트 높이 셸(h-dvh)로 전환되므로 스크롤을 맨 위로 되돌린다.
       document.documentElement.scrollTop = 0;
@@ -615,6 +622,46 @@ export default function App() {
     }
   };
 
+  // 작품 상세의 '왓챠피디아' 칩: 왓챠피디아 탭으로 그 작품(또는 제목 검색) 페이지를 바로 연다.
+  const handleOpenWatchaFromDetail = useCallback(
+    (url: string) => {
+      if (hasNativeWatcha()) {
+        // 새 APK: 최상위 네이티브 왓챠피디아 오버레이로 그 주소를 연다.
+        // 오버레이를 닫으면 보던 작품 상세가 그대로 드러난다(탭·히스토리·스크롤 유지).
+        if (!openNativeWatchaOverlay(url)) showToast('왓챠피디아를 열지 못했어요');
+        return;
+      }
+      // 웹·구 APK: 하단 왓챠피디아 탭으로 전환하면서 iframe에 그 주소를 바로 띄운다.
+      // 작품 상세(book 레이어)를 왓챠피디아 탭 레이어로 바꿔 두어, 뒤로가기 한 번으로
+      // 보관함 목록(필터·스크롤 유지)으로 돌아온다.
+      const previousTab = activeTabRef.current;
+      const previousTabToken = tokensRef.current.tab;
+      const bookToken = tokensRef.current.book;
+      const token = nav.nextToken('tab');
+      if (bookToken) {
+        clearBookTokens();
+        setSelectedBookId(null);
+        setBookViewMode('edit');
+      }
+      tokensRef.current.tab = token;
+      const onBack = () => {
+        tokensRef.current.tab = previousTabToken;
+        setWatchaDeepLinkUrl(null);
+        setActiveTab(previousTab);
+      };
+      if (bookToken) {
+        nav.replaceTop(token, onBack);
+      } else {
+        nav.pushLayer(token, onBack);
+      }
+      setWatchaDeepLinkUrl(url);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      setActiveTab('watcha');
+    },
+    [nav, showToast]
+  );
+
   return (
     <BackNavProvider controller={nav}>
     <div className="min-h-full bg-white dark:bg-[#0B0D10] text-zinc-900 dark:text-zinc-100">
@@ -627,6 +674,7 @@ export default function App() {
             onEdit={enterBookEdit}
             onResumeBook={handleResumeWithToast}
             onToast={showToast}
+            onOpenWatcha={handleOpenWatchaFromDetail}
           />
         ) : (
           <BookWorkspace
@@ -722,7 +770,7 @@ export default function App() {
                 onFiltersChange={setArchiveFilters}
               />
             )}
-            {activeTab === 'watcha' && !nativeWatcha && <WatchaTab />}
+            {activeTab === 'watcha' && !nativeWatcha && <WatchaTab url={watchaDeepLinkUrl} />}
           </main>
 
           {/* Bottom 4-Tab Navigation (hidden automatically when typing / keyboard is open) */}

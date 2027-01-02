@@ -370,8 +370,10 @@ class MainActivity : AppCompatActivity() {
             val host = uri.host?.lowercase().orEmpty()
             val allowed = host == "pedia.watcha.com" || host == "watcha.com"
             if ((scheme == "https" || scheme == "http") && allowed) {
-                val path = uri.path?.takeIf { it.isNotEmpty() } ?: "/ko"
-                val query = uri.query?.let { "?$it" } ?: ""
+                val path = uri.encodedPath?.takeIf { it.isNotEmpty() } ?: "/ko"
+                // 검색 주소(query=%EA%B2%80...)처럼 인코딩된 질의 문자열은 그대로 보존해야
+                // 공백·&·+가 깨지지 않는다(uri.query는 디코딩된 값이라 쓰지 않는다).
+                val query = uri.encodedQuery?.let { "?$it" } ?: ""
                 "https://$host$path$query"
             } else {
                 watchaHomeUrl
@@ -394,12 +396,24 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 최초 1회만 URL을 로드하고, 이후에는 숨겨 둔 WebView를 그대로 다시 보여준다(로그인 세션·스크롤 유지). */
+    /**
+     * 왓챠피디아 오버레이 표시.
+     * - rawUrl이 비어 있으면(하단 왓챠피디아 탭): 최초 1회만 홈을 로드하고, 이후에는 숨겨 둔 WebView를
+     *   그대로 다시 보여준다(보던 화면·로그인 세션·스크롤 유지).
+     * - rawUrl이 명시되면(작품 상세의 왓챠피디아 칩 → 작품 페이지/검색): 이미 로드돼 있어도 그 URL로
+     *   이동한다. 지금 보고 있는 주소와 같으면 불필요한 재로딩 없이 오버레이만 다시 보여준다.
+     */
     private fun showWatchaOverlay(rawUrl: String? = null) {
+        val requested = rawUrl?.trim().orEmpty()
         runOnUiThread {
             if (!watchaLoaded) {
                 watchaLoaded = true
-                watchaWebView.loadUrl(normalizeWatchaUrl(rawUrl))
+                watchaWebView.loadUrl(normalizeWatchaUrl(requested))
+            } else if (requested.isNotEmpty()) {
+                val target = normalizeWatchaUrl(requested)
+                if (watchaWebView.url != target) {
+                    watchaWebView.loadUrl(target)
+                }
             }
             watchaOverlay.visibility = View.VISIBLE
         }

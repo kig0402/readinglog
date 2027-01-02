@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { ArrowUpDown } from 'lucide-react';
-import { MediaType, ReadingBook } from '../../types/reading';
+import { ReadingBook } from '../../types/reading';
 import {
   getBookActivityEndDate,
   getMediaLabel,
@@ -8,6 +8,12 @@ import {
   getStatusLabel,
   isShortStoryBook,
 } from '../../utils/readingUtils';
+import {
+  ArchiveFilterState,
+  ArchiveMediaFilter,
+  ArchiveSegment,
+  getArchiveCurrentYear,
+} from '../../utils/archiveFilters';
 import { BookCover } from '../common/BookCover';
 import { MediaBadge } from '../common/MediaBadge';
 import { StarRatingRow } from '../common/StarRating';
@@ -15,14 +21,15 @@ import { StarRatingRow } from '../common/StarRating';
 interface ArchiveTabProps {
   books: ReadingBook[];
   onSelectBook: (bookId: string) => void;
+  /** 필터 상태는 App 상위 상태가 들고 있다(상세·탭 전환에도 유지) */
+  filters: ArchiveFilterState;
+  onFiltersChange: (next: ArchiveFilterState) => void;
 }
 
-type MediaFilter = 'all' | MediaType;
-type ArchiveSegment = 'all' | 'in_progress' | 'completed' | 'dropped';
-type SortKey = 'latest' | 'rating';
+type MediaFilter = ArchiveMediaFilter;
 type StatTone = 'neutral' | 'sky' | 'emerald' | 'amber';
 
-const CURRENT_YEAR = String(new Date().getFullYear());
+const CURRENT_YEAR = getArchiveCurrentYear();
 
 // Year a work belongs to in the archive:
 // completed -> endDate (fallback startDate), dropped -> droppedDate (fallback startDate), in_progress -> startDate
@@ -65,14 +72,13 @@ const STAT_TONE_CLASSES: Record<StatTone, { idle: string; active: string }> = {
   },
 };
 
-export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) => {
-  const [selectedYear, setSelectedYear] = useState<string>(CURRENT_YEAR);
-  const [mediaFilter, setMediaFilter] = useState<MediaFilter>('all');
-  const [segment, setSegment] = useState<ArchiveSegment>('all');
-  const [sortBy, setSortBy] = useState<SortKey>('latest');
-  const [genreFilter, setGenreFilter] = useState('all');
-  const [authorFilter, setAuthorFilter] = useState('all');
-  const [onlyShortStories, setOnlyShortStories] = useState(false);
+export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook, filters, onFiltersChange }) => {
+  const { selectedYear, mediaFilter, segment, sortBy, genreFilter, authorFilter, onlyShortStories } =
+    filters;
+
+  const updateFilters = (patch: Partial<ArchiveFilterState>) => {
+    onFiltersChange({ ...filters, ...patch });
+  };
 
   // Available years (always includes the current year) + '전체 기간'
   const availableYears = useMemo(() => {
@@ -84,6 +90,12 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) =
     }
     return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [books]);
+
+  // 저장된 세션에서 되살린 연도가 지금 작품 목록에 없더라도 선택 상태가 보이도록 칩을 유지한다.
+  const yearOptions = useMemo(() => {
+    if (selectedYear === 'all' || availableYears.includes(selectedYear)) return availableYears;
+    return [selectedYear, ...availableYears].sort((a, b) => b.localeCompare(a));
+  }, [availableYears, selectedYear]);
 
   const yearBooks = useMemo(() => {
     if (selectedYear === 'all') return books;
@@ -171,17 +183,21 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) =
   }, [mediaFilteredBooks, segment, genreFilter, authorFilter, onlyShortStories, sortBy]);
 
   const handleSelectYear = (year: string) => {
-    setSelectedYear(year);
-    setGenreFilter('all');
-    setAuthorFilter('all');
-    setOnlyShortStories(false);
+    updateFilters({
+      selectedYear: year,
+      genreFilter: 'all',
+      authorFilter: 'all',
+      onlyShortStories: false,
+    });
   };
 
   const handleSelectMedia = (next: MediaFilter) => {
-    setMediaFilter(next);
-    setGenreFilter('all');
-    setAuthorFilter('all');
-    if (next !== 'all' && next !== 'book') setOnlyShortStories(false);
+    updateFilters({
+      mediaFilter: next,
+      genreFilter: 'all',
+      authorFilter: 'all',
+      onlyShortStories: next === 'all' || next === 'book' ? onlyShortStories : false,
+    });
   };
 
   const yearLabel = selectedYear === 'all' ? '전체 기간' : `${selectedYear}년`;
@@ -202,7 +218,7 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) =
     <div className="px-2.5 pt-3 pb-nav-safe space-y-3">
       {/* Year Filter Bar: 전체 기간 | 2026년 | 2025년 ... */}
       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-        {(['all', ...availableYears] as const).map((year) => {
+        {(['all', ...yearOptions] as const).map((year) => {
           const isActive = selectedYear === year;
           return (
             <button
@@ -261,7 +277,7 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) =
             <button
               key={key}
               type="button"
-              onClick={() => setSegment(key)}
+              onClick={() => updateFilters({ segment: key })}
               aria-pressed={isActive}
               className={`rounded-2xl border px-1 py-2.5 flex flex-col items-center justify-center gap-1 min-w-0 transition active:scale-95 ${
                 isActive ? `${toneCls.active} shadow-sm` : toneCls.idle
@@ -283,7 +299,7 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) =
       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         <button
           type="button"
-          onClick={() => setSortBy((prev) => (prev === 'latest' ? 'rating' : 'latest'))}
+          onClick={() => updateFilters({ sortBy: sortBy === 'latest' ? 'rating' : 'latest' })}
           className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-semibold text-zinc-700 dark:text-zinc-300"
         >
           <ArrowUpDown className="w-3.5 h-3.5 text-zinc-900 dark:text-zinc-100" />
@@ -293,7 +309,7 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) =
         {hasShortStories && (
           <button
             type="button"
-            onClick={() => setOnlyShortStories((v) => !v)}
+            onClick={() => updateFilters({ onlyShortStories: !onlyShortStories })}
             aria-pressed={onlyShortStories}
             className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border text-xs font-semibold transition active:scale-95 ${
               onlyShortStories
@@ -307,7 +323,7 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) =
 
         <select
           value={genreFilter}
-          onChange={(e) => setGenreFilter(e.target.value)}
+          onChange={(e) => updateFilters({ genreFilter: e.target.value })}
           className="shrink-0 px-2.5 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300"
         >
           <option value="all">장르 전체</option>
@@ -320,7 +336,7 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ books, onSelectBook }) =
 
         <select
           value={authorFilter}
-          onChange={(e) => setAuthorFilter(e.target.value)}
+          onChange={(e) => updateFilters({ authorFilter: e.target.value })}
           className="shrink-0 px-2.5 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300"
         >
           <option value="all">작가/감독 전체</option>

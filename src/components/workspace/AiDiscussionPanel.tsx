@@ -580,7 +580,7 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
             <div
               className={`max-w-[88%] px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
                 m.role === 'user'
-                  ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 rounded-br-md'
+                  ? 'bg-indigo-50 text-indigo-950 border border-indigo-200/80 dark:bg-indigo-950/80 dark:text-indigo-50 dark:border-indigo-800/60 rounded-br-md'
                   : 'bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-bl-md'
               }`}
             >
@@ -649,7 +649,10 @@ export const AiDiscussionPanel: React.FC<AiDiscussionPanelProps> = ({
               <div className="min-w-0 space-y-2">
                 <p className="font-semibold break-words">{chatError.message}</p>
                 {chatError.detail && (
-                  <p className="text-[10px] leading-snug opacity-70 break-words">
+                  <p
+                    className="text-[10px] leading-snug opacity-70 break-words"
+                    title={chatError.detail}
+                  >
                     {chatError.detail}
                   </p>
                 )}

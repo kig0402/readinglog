@@ -699,6 +699,7 @@ export default function App() {
         onUpdateSettings={store.updateSettings}
         onRestoreBackup={store.restoreBackup}
         onApplyBookitImport={store.applyBookitImport}
+        onApplyWatchaImport={store.applyWatchaImport}
         onApplyBookPatches={store.applyBookPatches}
         onForceSync={store.forceSyncCloud}
         onToast={showToast}

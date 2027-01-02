@@ -1,7 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   CheckCircle2,
+  Clapperboard,
   Cloud,
   CloudOff,
   Download,
@@ -53,6 +54,14 @@ import {
   parseBookitCsvBytes,
   planBookitMerge,
 } from '../../services/bookitImport';
+import {
+  WATCHA_JSON_ACCEPT,
+  WATCHA_RATING_KEYS,
+  WatchaBookUpdate,
+  WatchaParseResult,
+  parseWatchaRatingsJsonText,
+  planWatchaMerge,
+} from '../../services/watchaImport';
 import { getMediaType } from '../../utils/readingUtils';
 import {
   AUTO_BACKUP_FILE,
@@ -80,6 +89,10 @@ interface SettingsSheetProps {
     newBooks: ReadingBook[],
     updates: BookitBookUpdate[]
   ) => Promise<{ added: number; enhanced: number; cloudSynced: boolean; cloudError: string }>;
+  onApplyWatchaImport: (
+    newBooks: ReadingBook[],
+    updates: WatchaBookUpdate[]
+  ) => Promise<{ added: number; enhanced: number; cloudSynced: boolean; cloudError: string }>;
   onApplyBookPatches: (
     patches: Array<{ bookId: string; patch: Partial<ReadingBook> }>
   ) => Promise<{ updated: number; cloudSynced: boolean; cloudError: string }>;
@@ -88,6 +101,10 @@ interface SettingsSheetProps {
   autoBackup: AutoBackupState;
   onToggleAutoBackup: (enabled: boolean) => void;
   onManualOverwriteBackup: () => void;
+}
+
+function formatWatchaDay(date: string | null | undefined): string {
+  return date ? date.replace(/-/g, '.') : '-';
 }
 
 export const SettingsSheet: React.FC<SettingsSheetProps> = ({
@@ -102,6 +119,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onUpdateSettings,
   onRestoreBackup,
   onApplyBookitImport,
+  onApplyWatchaImport,
   onApplyBookPatches,
   onForceSync,
   onToast,
@@ -168,12 +186,44 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const coverAbortRef = useRef(false);
   const coverRunningRef = useRef(false);
 
+  // ---- 왓챠피디아 평점 JSON 가져오기 ----
+  const watchaFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [watchaPreview, setWatchaPreview] = useState<{
+    fileName: string;
+    parsed: WatchaParseResult;
+  } | null>(null);
+  const [watchaFillExisting, setWatchaFillExisting] = useState(true);
+  const [watchaImporting, setWatchaImporting] = useState(false);
+  const [watchaResult, setWatchaResult] = useState<{
+    fileName: string;
+    total: number;
+    movie: number;
+    drama: number;
+    added: number;
+    enhanced: number;
+    skipped: number;
+    cloudSynced: boolean;
+    cloudError: string;
+  } | null>(null);
+
+  const watchaPlan = useMemo(() => {
+    if (!watchaPreview) return null;
+    return planWatchaMerge(books, watchaPreview.parsed.items, {
+      fillExisting: watchaFillExisting,
+      now: Date.now(),
+    });
+  }, [watchaPreview, books, watchaFillExisting]);
+
   // While the backup restore confirmation is pending, back cancels it first
   // instead of closing the whole settings sheet.
   useBackLayer(open && pendingRestore !== null, () => setPendingRestore(null));
   // 북적북적 CSV 미리보기가 열려 있으면 뒤로가기는 미리보기부터 닫는다.
   useBackLayer(open && bookitPreview !== null, () => {
     if (!bookitImporting) setBookitPreview(null);
+  });
+  // 왓챠피디아 JSON 미리보기가 열려 있으면 뒤로가기는 미리보기부터 닫는다.
+  useBackLayer(open && watchaPreview !== null, () => {
+    if (!watchaImporting) setWatchaPreview(null);
   });
 
   // 설정 시트가 완전히 사라질 때 진행 중인 표지 검색을 중단한다(이미 찾은 표지는 저장됨).
@@ -426,6 +476,55 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       onToast((err as Error).message || '가져오기 중 오류가 발생했습니다.');
     } finally {
       setBookitImporting(false);
+    }
+  };
+
+  // ---- 왓챠피디아 평점 JSON 가져오기 핸들러 ----
+  const handleWatchaFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseWatchaRatingsJsonText(text);
+      if (parsed.items.length === 0) {
+        onToast('가져올 수 있는 평점이 없는 JSON 파일이에요.');
+        return;
+      }
+      setWatchaResult(null);
+      setWatchaFillExisting(true);
+      setWatchaPreview({ fileName: file.name, parsed });
+    } catch (err) {
+      onToast((err as Error).message || 'JSON 파일을 읽을 수 없습니다.');
+    }
+  };
+
+  const confirmWatchaImport = async () => {
+    if (!watchaPreview || !watchaPlan || watchaImporting) return;
+    setWatchaImporting(true);
+    try {
+      const { fileName, parsed } = watchaPreview;
+      const plan = watchaPlan;
+      const res = await onApplyWatchaImport(plan.newBooks, plan.updates);
+      setWatchaResult({
+        fileName,
+        total: plan.total,
+        movie: parsed.movieCount,
+        drama: parsed.dramaCount,
+        added: res.added,
+        enhanced: res.enhanced,
+        skipped: plan.skippedCount,
+        cloudSynced: res.cloudSynced,
+        cloudError: res.cloudError,
+      });
+      setWatchaPreview(null);
+      onToast(
+        `왓챠피디아 가져오기 완료 · 새 작품 ${res.added}편 · 기존 보강 ${res.enhanced}편`
+      );
+    } catch (err) {
+      onToast((err as Error).message || '가져오기 중 오류가 발생했습니다.');
+    } finally {
+      setWatchaImporting(false);
     }
   };
 
@@ -1511,6 +1610,266 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               </button>
             )}
           </div>
+        </section>
+
+        {/* 4-C. 왓챠피디아 평점 JSON 가져오기 */}
+        <section
+          className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-4 space-y-3"
+          data-testid="watcha-import-section"
+        >
+          <div className="flex items-start gap-2">
+            <Clapperboard className="w-4 h-4 mt-0.5 text-[#FF0558] shrink-0" />
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                왓챠피디아 평점 JSON 가져오기
+              </h3>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed break-words">
+                왓챠피디아에서 추출한 평점 JSON을 한 번에 가져옵니다. 영화는 영화로, 시리즈는
+                드라마로 — 별점은 앱 별점(0.5~5.0), 평가일은 완료일, 포스터는 왓챠 이미지 그대로
+                연결해요. 이미 있는 작품은 기존 기록을 그대로 두고 빈 항목만 채워요.
+              </p>
+            </div>
+          </div>
+
+          {!watchaPreview && (
+            <button
+              type="button"
+              data-testid="watcha-import-button"
+              disabled={watchaImporting}
+              onClick={() => watchaFileInputRef.current?.click()}
+              className="w-full py-2.5 rounded-xl bg-[#FF0558] text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition disabled:opacity-60"
+            >
+              {watchaImporting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Upload className="w-4 h-4" />
+              )}
+              왓챠피디아 JSON 가져오기
+            </button>
+          )}
+          <input
+            ref={watchaFileInputRef}
+            type="file"
+            accept={WATCHA_JSON_ACCEPT}
+            data-testid="watcha-file-input"
+            onChange={handleWatchaFileSelected}
+            className="hidden"
+          />
+
+          {watchaPreview && watchaPlan && (
+            <div
+              className="p-3 rounded-xl bg-[#FFF0F4] dark:bg-[#FF0558]/10 border border-[#FFCCD8] dark:border-[#FF0558]/30 space-y-2.5"
+              data-testid="watcha-preview"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-rose-900 dark:text-rose-200 break-all">
+                  {watchaPreview.fileName}
+                </p>
+                <p className="text-[11px] text-rose-800 dark:text-rose-300 mt-0.5">
+                  총{' '}
+                  <span className="font-extrabold" data-testid="watcha-preview-total">
+                    {watchaPlan.total}
+                  </span>
+                  편을 읽었어요.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5 text-center">
+                <div className="rounded-lg bg-white/80 dark:bg-zinc-900/70 border border-[#FFCCD8] dark:border-[#FF0558]/25 px-1 py-1.5">
+                  <p className="text-[10px] text-zinc-500 dark:text-zinc-400">새 작품</p>
+                  <p
+                    className="text-sm font-extrabold tabular-nums text-[#E0004A] dark:text-rose-300"
+                    data-testid="watcha-preview-new"
+                  >
+                    {watchaPlan.addedCount}편
+                  </p>
+                </div>
+                <div className="rounded-lg bg-white/80 dark:bg-zinc-900/70 border border-[#FFCCD8] dark:border-[#FF0558]/25 px-1 py-1.5">
+                  <p className="text-[10px] text-zinc-500 dark:text-zinc-400">기존 보강</p>
+                  <p
+                    className="text-sm font-extrabold tabular-nums text-sky-700 dark:text-sky-300"
+                    data-testid="watcha-preview-enhanced"
+                  >
+                    {watchaPlan.enhancedCount}편
+                  </p>
+                </div>
+                <div className="rounded-lg bg-white/80 dark:bg-zinc-900/70 border border-[#FFCCD8] dark:border-[#FF0558]/25 px-1 py-1.5">
+                  <p className="text-[10px] text-zinc-500 dark:text-zinc-400">중복 건너뜀</p>
+                  <p
+                    className="text-sm font-extrabold tabular-nums text-zinc-600 dark:text-zinc-300"
+                    data-testid="watcha-preview-skipped"
+                  >
+                    {watchaPlan.skippedCount}편
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className="text-[11px] text-zinc-700 dark:text-zinc-300 space-y-0.5 leading-relaxed break-words"
+                data-testid="watcha-preview-stats"
+              >
+                <p data-testid="watcha-preview-media">
+                  영화 {watchaPreview.parsed.movieCount}편 · 드라마{' '}
+                  {watchaPreview.parsed.dramaCount}편
+                </p>
+                <p data-testid="watcha-preview-dates">
+                  별점 {watchaPreview.parsed.ratingCount}편 · 평가일{' '}
+                  {formatWatchaDay(watchaPreview.parsed.earliestRatedAt)} ~{' '}
+                  {formatWatchaDay(watchaPreview.parsed.latestRatedAt)}
+                </p>
+                <p data-testid="watcha-preview-dist">
+                  별점 분포 ·{' '}
+                  {WATCHA_RATING_KEYS.filter(
+                    (k) => (watchaPreview.parsed.ratingDistribution[k] || 0) > 0
+                  )
+                    .map((k) => `${k} ${watchaPreview.parsed.ratingDistribution[k]}`)
+                    .join(' · ')}
+                </p>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-snug">
+                  별점 0.5~5.0 → 앱 별점 · 평가일 → 완료일(시청 완료) · 포스터 → 작품 표지 · 평점
+                  있는 작품은 모두 완료로 들어가요.
+                </p>
+                {watchaPreview.parsed.countMismatch && (
+                  <p className="text-[10px] text-amber-600 dark:text-amber-400 leading-snug">
+                    파일에 적힌 총 {watchaPreview.parsed.declaredTotal}편과 실제로 읽은{' '}
+                    {watchaPreview.parsed.items.length}편이 달라요. 읽은{' '}
+                    {watchaPreview.parsed.items.length}편만 가져와요.
+                  </p>
+                )}
+              </div>
+
+              {watchaPlan.previewExamples.length > 0 && (
+                <div className="rounded-lg bg-white/70 dark:bg-zinc-900/60 border border-[#FFCCD8]/70 dark:border-[#FF0558]/20 p-2">
+                  <p className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400">
+                    상위 {watchaPlan.previewExamples.length}편 예시
+                  </p>
+                  <ul className="mt-1 space-y-1">
+                    {watchaPlan.previewExamples.map((ex, idx) => (
+                      <li
+                        key={`${ex.title}-${idx}`}
+                        className="flex items-start justify-between gap-2 text-[11px] text-zinc-700 dark:text-zinc-300"
+                      >
+                        <span className="min-w-0 flex-1 break-words leading-snug">
+                          <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                            {ex.title}
+                          </span>
+                          <span className="text-zinc-500 dark:text-zinc-400">
+                            {' '}
+                            · {ex.mediaType === 'movie' ? '영화' : '드라마'}
+                            {ex.year != null ? ` · ${ex.year}` : ''}
+                          </span>
+                          {ex.rating != null && (
+                            <span className="ml-1 text-amber-600 dark:text-amber-400">
+                              ★{ex.rating.toFixed(1)}
+                            </span>
+                          )}
+                          <span className="ml-1 text-zinc-400 dark:text-zinc-500 tabular-nums">
+                            {formatWatchaDay(ex.ratedAt)}
+                          </span>
+                        </span>
+                        <span
+                          className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                            ex.classification === 'new'
+                              ? 'bg-[#FFE0E8] text-[#C80042] dark:bg-[#FF0558]/25 dark:text-rose-200'
+                              : ex.classification === 'enhanced'
+                                ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300'
+                                : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400'
+                          }`}
+                        >
+                          {ex.classification === 'new'
+                            ? '새 작품'
+                            : ex.classification === 'enhanced'
+                              ? '기존 보강'
+                              : '중복'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <label className="flex items-start gap-2 text-[11px] text-zinc-700 dark:text-zinc-300 leading-snug cursor-pointer">
+                <input
+                  type="checkbox"
+                  data-testid="watcha-update-existing"
+                  checked={watchaFillExisting}
+                  onChange={(e) => setWatchaFillExisting(e.target.checked)}
+                  className="mt-0.5 w-3.5 h-3.5 accent-[#FF0558] shrink-0"
+                />
+                <span>
+                  이미 있는 작품의 빈 항목(별점·포스터·완료일·왓챠 링크) 채우기 (끄면 기존 작품은
+                  건너뜀)
+                </span>
+              </label>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  data-testid="watcha-start-import"
+                  disabled={watchaImporting}
+                  onClick={confirmWatchaImport}
+                  className="py-2.5 rounded-xl bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition disabled:opacity-60"
+                >
+                  {watchaImporting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  가져오기 시작
+                </button>
+                <button
+                  type="button"
+                  data-testid="watcha-cancel-import"
+                  disabled={watchaImporting}
+                  onClick={() => setWatchaPreview(null)}
+                  className="py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-bold active:scale-95 transition disabled:opacity-60"
+                >
+                  취소
+                </button>
+              </div>
+            </div>
+          )}
+
+          {watchaResult && (
+            <div
+              className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2"
+              data-testid="watcha-result"
+            >
+              <div className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-[#FF0558] shrink-0" />
+                <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                  왓챠피디아 가져오기 완료
+                </p>
+              </div>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 break-all leading-relaxed">
+                {watchaResult.fileName} · 총 {watchaResult.total}편 (영화 {watchaResult.movie} ·
+                드라마 {watchaResult.drama})
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                <span
+                  className="text-[11px] font-bold px-2 py-1 rounded-lg bg-[#FFE0E8] text-[#C80042] dark:bg-[#FF0558]/25 dark:text-rose-200"
+                  data-testid="watcha-result-added"
+                >
+                  새 작품 {watchaResult.added}편 추가
+                </span>
+                <span
+                  className="text-[11px] font-bold px-2 py-1 rounded-lg bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300"
+                  data-testid="watcha-result-enhanced"
+                >
+                  기존 {watchaResult.enhanced}편 보강
+                </span>
+                <span
+                  className="text-[11px] font-bold px-2 py-1 rounded-lg bg-zinc-200/80 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                  data-testid="watcha-result-skipped"
+                >
+                  중복 {watchaResult.skipped}편 건너뜀
+                </span>
+              </div>
+              {!watchaResult.cloudSynced && (
+                <p className="text-[11px] text-rose-600 dark:text-rose-400 break-words leading-relaxed">
+                  기기에는 저장했지만 클라우드 동기화에 실패했어요
+                  {watchaResult.cloudError ? `: ${watchaResult.cloudError}` : ''}. 위의 '지금 전체
+                  동기화'로 다시 시도할 수 있어요.
+                </p>
+              )}
+            </div>
+          )}
         </section>
 
         {/* 5. App Refresh (Cache-busting reload for instant updates) */}

@@ -40,6 +40,9 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
         className={`w-full max-w-lg rounded-t-3xl bg-white dark:bg-[#16191F] shadow-2xl border-t border-zinc-200 dark:border-zinc-800 flex flex-col ${maxHeightClass} animate-sheet-up`}
         onClick={(e) => e.stopPropagation()}
       >

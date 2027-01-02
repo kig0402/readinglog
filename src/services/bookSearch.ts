@@ -96,36 +96,82 @@ export function inferGenreAndType(categoryName?: string): {
   suggestedType: BookType;
 } {
   const cat = (categoryName || '').toLowerCase();
-  if (
+  const hasLatinToken = (token: string) =>
+    new RegExp(`(^|[^a-z])${token}([^a-z]|$)`).test(cat);
+
+  // 1) 한국 소설·문학을 가장 먼저 판별한다.
+  //    예전에는 fiction/literature/novel 보다 뒤에 있어서 "국내도서>소설/시/희곡>한국소설",
+  //    "한국문학" 같은 카테고리가 일반 소설 폴백(세계문학)으로 빠졌다.
+  const isKoreanLiterature =
+    cat.includes('한국소설') ||
+    cat.includes('한국문학') ||
+    cat.includes('한국 문학') ||
+    cat.includes('한국 현대소설') ||
+    cat.includes('한국 장편소설') ||
+    cat.includes('국내소설') ||
+    // "한국소설/시", "한국 소설"처럼 띄어쓰기·구분자가 달라도 잡는다
+    (cat.includes('한국') && (cat.includes('소설') || cat.includes('문학') || cat.includes('희곡'))) ||
+    cat.includes('korean fiction') ||
+    cat.includes('korean literature') ||
+    cat.includes('korean novel') ||
+    cat.includes('korean novels');
+  if (isKoreanLiterature) {
+    return { genre: '한국소설', suggestedType: 'literature' };
+  }
+
+  // 2) 명시적으로 외국 문학인 카테고리만 세계문학으로 분류한다.
+  const isWorldLiterature =
     cat.includes('세계문학') ||
     cat.includes('고전문학') ||
     cat.includes('외국소설') ||
+    cat.includes('외국문학') ||
     cat.includes('영미소설') ||
+    cat.includes('영국소설') ||
+    cat.includes('미국소설') ||
     cat.includes('프랑스소설') ||
     cat.includes('독일소설') ||
     cat.includes('러시아소설') ||
     cat.includes('일본소설') ||
-    cat.includes('fiction') ||
-    cat.includes('literature') ||
-    cat.includes('novel')
-  ) {
+    cat.includes('중국소설') ||
+    cat.includes('스페인소설') ||
+    cat.includes('이탈리아소설') ||
+    cat.includes('북유럽소설') ||
+    cat.includes('라틴아메리카소설') ||
+    cat.includes('번역소설') ||
+    cat.includes('world literature') ||
+    cat.includes('foreign fiction') ||
+    cat.includes('foreign literature') ||
+    cat.includes('translated fiction');
+  if (isWorldLiterature) {
     return { genre: '세계문학', suggestedType: 'literature' };
   }
-  if (cat.includes('한국소설')) {
-    return { genre: '한국소설', suggestedType: 'literature' };
-  }
+
+  // 3) 추리·SF·판타지 같은 장르소설
   if (
     cat.includes('추리') ||
     cat.includes('미스터리') ||
     cat.includes('스릴러') ||
     cat.includes('판타지') ||
-    cat.includes('sf') ||
-    cat.includes('장르소설')
+    hasLatinToken('sf') ||
+    cat.includes('장르소설') ||
+    cat.includes('mystery') ||
+    cat.includes('fantasy') ||
+    cat.includes('thriller')
   ) {
     return { genre: '장르소설', suggestedType: 'literature' };
   }
-  if (cat.includes('소설') || cat.includes('희곡')) {
-    return { genre: '세계문학', suggestedType: 'literature' };
+
+  // 4) 구분 표기가 없는 일반 소설·희곡·fiction/literature/novel
+  //    장르 칩 목록에 별도의 '소설'이 없고, 국내 독자 중심 기록장이므로 기본을 한국소설로 둔다.
+  if (
+    cat.includes('소설') ||
+    cat.includes('희곡') ||
+    hasLatinToken('fiction') ||
+    hasLatinToken('literature') ||
+    hasLatinToken('novel') ||
+    hasLatinToken('novels')
+  ) {
+    return { genre: '한국소설', suggestedType: 'literature' };
   }
   if (cat.includes('시/') || cat.includes('에세이') || cat.includes('poetry') || cat.includes('essay')) {
     return { genre: '시/에세이', suggestedType: 'literature' };

@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
+  BookMarked,
   CheckCircle2,
   Clapperboard,
   Cloud,
@@ -47,9 +48,13 @@ import {
   CoverLookupOutcome,
   BookitMergePlan,
   BookitParseResult,
+  GenreLookupOutcome,
   abortableDelay,
   buildCoverPatch,
+  buildGenrePatch,
+  isGenreFixTarget,
   lookupCoverByIsbn,
+  lookupGenreByIsbn,
   normalizeIsbn,
   parseBookitCsvBytes,
   planBookitMerge,
@@ -185,6 +190,21 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   } | null>(null);
   const coverAbortRef = useRef(false);
   const coverRunningRef = useRef(false);
+  const genreAbortRef = useRef(false);
+  const genreRunningRef = useRef(false);
+  const [genreRun, setGenreRun] = useState<{
+    status: 'running' | 'done' | 'aborted';
+    total: number;
+    done: number;
+    changed: number;
+    kept: number;
+    notFound: number;
+    failed: number;
+    remaining: number;
+    cloudFailed: number;
+    noTargets?: boolean;
+    stoppedEarly?: boolean;
+  } | null>(null);
 
   // ---- 왓챠피디아 평점 JSON 가져오기 ----
   const watchaFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -230,6 +250,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   React.useEffect(
     () => () => {
       coverAbortRef.current = true;
+      genreAbortRef.current = true;
     },
     []
   );
@@ -424,6 +445,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     (b) => getMediaType(b) === 'book' && !(b.coverUrl || '').trim() && Boolean(normalizeIsbn(b.isbn13))
   );
   const coverRunning = coverRun?.status === 'running';
+  const genreTargets = books.filter((b) => isGenreFixTarget(b));
+  const genreRunning = genreRun?.status === 'running';
 
   const handleBookitFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -643,6 +666,117 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     void runCoverFill(books);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoCoverPending, bookitImporting, books]);
+
+  // ---- 장르 자동 보정 (빈 장르·세계문학 기본값 도서를 ISBN 분류로 재확인) ----
+  const runGenreFix = async (sourceBooks: ReadingBook[]) => {
+    if (genreRunningRef.current) return;
+    const targets = sourceBooks.filter((b) => isGenreFixTarget(b));
+    if (targets.length === 0) {
+      setGenreRun({
+        status: 'done',
+        total: 0,
+        done: 0,
+        changed: 0,
+        kept: 0,
+        notFound: 0,
+        failed: 0,
+        remaining: 0,
+        cloudFailed: 0,
+        noTargets: true,
+      });
+      return;
+    }
+
+    genreRunningRef.current = true;
+    genreAbortRef.current = false;
+    const total = targets.length;
+    let done = 0;
+    let changed = 0;
+    let kept = 0;
+    let notFound = 0;
+    let failed = 0;
+    let cloudFailed = 0;
+    let consecutiveErrors = 0;
+    let stoppedEarly = false;
+    setGenreRun({
+      status: 'running',
+      total,
+      done: 0,
+      changed: 0,
+      kept: 0,
+      notFound: 0,
+      failed: 0,
+      remaining: total,
+      cloudFailed: 0,
+    });
+
+    const yes24ApiKey = settings.yes24ApiKey || '';
+    const bookSearchProxyUrl = settings.bookSearchProxyUrl || '';
+
+    try {
+      for (const target of targets) {
+        if (genreAbortRef.current) break;
+        let outcome: GenreLookupOutcome;
+        try {
+          outcome = await lookupGenreByIsbn(target.isbn13, { yes24ApiKey, bookSearchProxyUrl });
+        } catch {
+          outcome = { status: 'error', error: '장르 조회 오류' };
+        }
+        done += 1;
+        if (outcome.status === 'found') {
+          const patch = buildGenrePatch(target, outcome);
+          if (patch) {
+            const res = await onApplyBookPatches([{ bookId: target.id, patch }]);
+            if (!res.cloudSynced) cloudFailed += 1;
+            changed += 1;
+          } else {
+            kept += 1;
+          }
+          consecutiveErrors = 0;
+        } else if (outcome.status === 'not_found') {
+          notFound += 1;
+          consecutiveErrors = 0;
+        } else {
+          failed += 1;
+          consecutiveErrors += 1;
+        }
+
+        setGenreRun({
+          status: 'running',
+          total,
+          done,
+          changed,
+          kept,
+          notFound,
+          failed,
+          remaining: total - done,
+          cloudFailed,
+        });
+
+        if (consecutiveErrors >= BOOKIT_COVER_MAX_CONSECUTIVE_ERRORS) {
+          stoppedEarly = true;
+          break;
+        }
+        if (done < total) {
+          await abortableDelay(BOOKIT_COVER_FILL_DELAY_MS, () => genreAbortRef.current);
+        }
+      }
+    } finally {
+      genreRunningRef.current = false;
+      setGenreRun({
+        status: genreAbortRef.current || stoppedEarly ? 'aborted' : 'done',
+        total,
+        done,
+        changed,
+        kept,
+        notFound,
+        failed,
+        remaining: total - done,
+        cloudFailed,
+        stoppedEarly,
+      });
+    }
+  };
 
   return (
     <BottomSheet
@@ -1601,12 +1735,99 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               <button
                 type="button"
                 data-testid="bookit-cover-fill"
-                disabled={coverTargets.length === 0 || bookitImporting}
+                disabled={coverTargets.length === 0 || bookitImporting || genreRunning}
                 onClick={() => void runCoverFill(books)}
                 className="w-full py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition disabled:opacity-50"
               >
                 <ImagePlus className="w-4 h-4" />
                 표지 없는 책 표지 채우기 ({coverTargets.length}권)
+              </button>
+            )}
+          </div>
+
+          <div
+            className="rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3 space-y-2.5"
+            data-testid="genre-fix-panel"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                장르 자동 보정
+              </p>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed break-words">
+                장르가 비어 있거나 예전 기본값인 '세계문학'으로 들어간 도서{' '}
+                {genreTargets.length}권의 분류를 ISBN으로 다시 확인해 한국소설·세계문학·장르소설
+                등으로 바로잡아요. '한국소설'·'인문'처럼 직접 고른 다른 장르는 건드리지 않아요.
+              </p>
+            </div>
+
+            {genreRun && (
+              <div className="space-y-1.5" data-testid="genre-fix-progress">
+                {genreRun.status === 'running' ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-600 dark:text-zinc-300">
+                      <span
+                        className="font-bold tabular-nums break-words"
+                        data-testid="genre-fix-progress-label"
+                      >
+                        장르 확인 중 {genreRun.done} / {genreRun.total}…
+                      </span>
+                      <span className="shrink-0 tabular-nums">바뀜 {genreRun.changed}</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500 transition-all"
+                        style={{
+                          width: `${
+                            genreRun.total > 0
+                              ? Math.round((genreRun.done / genreRun.total) * 100)
+                              : 0
+                          }%`,
+                        }}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <p
+                    className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed break-words"
+                    data-testid="genre-fix-summary"
+                  >
+                    {genreRun.noTargets
+                      ? '장르를 보정할 도서가 없어요.'
+                      : `${genreRun.status === 'aborted' ? '중단됨' : '완료'} · 장르 바뀜 ${
+                          genreRun.changed
+                        }권 · 그대로 ${genreRun.kept}권 · 분류 없음 ${genreRun.notFound}권 · 실패 ${
+                          genreRun.failed
+                        }권${genreRun.remaining > 0 ? ` · 남은 ${genreRun.remaining}권` : ''}`}
+                    {genreRun.cloudFailed > 0
+                      ? ` · 클라우드 동기화 실패 ${genreRun.cloudFailed}건`
+                      : ''}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {genreRunning ? (
+              <button
+                type="button"
+                data-testid="genre-fix-stop"
+                onClick={() => {
+                  genreAbortRef.current = true;
+                }}
+                className="w-full py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
+              >
+                <Square className="w-3.5 h-3.5" />
+                중단
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="genre-fix-run"
+                disabled={genreTargets.length === 0 || bookitImporting || coverRunning}
+                onClick={() => void runGenreFix(books)}
+                className="w-full py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition disabled:opacity-50"
+              >
+                <BookMarked className="w-4 h-4" />
+                장르 자동 보정 ({genreTargets.length}권)
               </button>
             )}
           </div>

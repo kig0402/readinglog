@@ -413,6 +413,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
+    @Suppress("DEPRECATION")
     private fun configureWebView() {
         val settings = webView.settings
         settings.javaScriptEnabled = true
@@ -426,6 +427,13 @@ class MainActivity : AppCompatActivity() {
         settings.loadWithOverviewMode = true
         settings.setSupportZoom(false)
         settings.mediaPlaybackRequiresUserGesture = false
+        // 앱이 자체 다크 테마(html.dark + color-scheme)를 그리므로 WebView 자동 다크 변환은 끈다.
+        // (OS가 다크여도 사용자가 '라이트'로 고정한 화면을 WebView가 강제로 어둡게 만들지 않도록)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            settings.isAlgorithmicDarkeningAllowed = false
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            settings.forceDark = WebSettings.FORCE_DARK_OFF
+        }
 
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
@@ -557,6 +565,34 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // 매니페스트에 uiMode가 configChanges로 잡혀 있어 액티비티가 재생성되지 않는다.
+        // → OS 다크모드 전환을 여기서 웹에 즉시 전달해야 앱을 재시작하지 않고 바로 라이트/다크가 바뀐다.
+        val isNight =
+            (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        notifyWebSystemTheme(isNight)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 백그라운드에 있는 동안 OS 테마가 바뀌어 WebView가 change 이벤트를 놓쳤더라도 복귀 즉시 맞춘다.
+        notifyWebSystemTheme()
+    }
+
+    private fun isNightConfiguration(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+    /** 현재 OS 야간모드 여부를 웹 테마 훅에 직접 알려 준다. 웹은 테마가 '시스템 연동'일 때만 이 값을 반영한다. */
+    private fun notifyWebSystemTheme(isNight: Boolean = isNightConfiguration()) {
+        if (!::webView.isInitialized) return
+        webView.evaluateJavascript(
+            "window.__medialogApplySystemTheme && window.__medialogApplySystemTheme($isNight);",
+            null
+        )
     }
 
     override fun onPause() {

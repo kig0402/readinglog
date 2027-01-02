@@ -276,5 +276,7 @@ declare global {
       closeWatchaNative?: () => void;
     };
     __readingLogNativeCb?: Record<string, (ok: boolean, body: string) => void>;
+    /** 새 APK: onConfigurationChanged / onResume에서 OS 야간모드 여부를 알려 줄 때 호출 (생략 시 matchMedia 재확인) */
+    __medialogApplySystemTheme?: (isNight?: boolean) => void;
   }
 }

@@ -1,6 +1,6 @@
 import { BookSearchItem, BookStatus, ReadingBook } from '../types/reading';
 import { getMediaType, normalizeBook, todayDateKey } from '../utils/readingUtils';
-import { searchGoogleBooks, searchYes24Books } from './bookSearch';
+import { inferGenreAndType, searchGoogleBooks, searchYes24Books } from './bookSearch';
 
 /**
  * 북적북적(Bookit) 백업 CSV 가져오기.
@@ -668,4 +668,100 @@ export function abortableDelay(ms: number, isAborted?: () => boolean): Promise<v
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
+}
+
+// ---------------------------------------------------------------------------
+// 장르 자동 보정 (잘못 들어간 '세계문학'·빈 장르 도서 재분류)
+// ---------------------------------------------------------------------------
+
+/** 장르 보정 대상이 되는 기본값 — 원래 한국소설을 기본값으로 잘못 받던 값 */
+export const LEGACY_DEFAULT_LITERATURE_GENRE = '세계문학';
+
+/** 검색 결과 중 분류 정보가 있는 항목에서 장르를 추론한다. 분류 문자열이 있는 항목이 없으면 null */
+export function inferGenreFromItems(items: BookSearchItem[]): string | null {
+  for (const item of items) {
+    const cat = (item.categoryName || '').trim();
+    if (!cat) continue;
+    return inferGenreAndType(cat).genre;
+  }
+  return null;
+}
+
+export type GenreLookupOutcome =
+  | { status: 'found'; categoryName: string; genre: string }
+  | { status: 'not_found' }
+  | { status: 'error'; error: string };
+
+/**
+ * ISBN 하나로 도서 분류(카테고리)를 조회해 장르를 추론한다.
+ * Google Books 공개 ISBN 검색을 먼저 쓰고, YES24 API 키가 있으면 보조로 시도한다.
+ */
+export async function lookupGenreByIsbn(
+  rawIsbn: string,
+  opts: { yes24ApiKey?: string; bookSearchProxyUrl?: string } = {}
+): Promise<GenreLookupOutcome> {
+  const isbn = normalizeIsbn(rawIsbn);
+  if (!isbn) return { status: 'not_found' };
+
+  let sawError = false;
+  let lastError = '';
+
+  try {
+    const googleItems = await searchGoogleBooks(isbn, 'ISBN');
+    const genre = inferGenreFromItems(googleItems);
+    if (genre) {
+      const cat = googleItems.find((i) => (i.categoryName || '').trim())?.categoryName || '';
+      return { status: 'found', categoryName: cat, genre };
+    }
+  } catch (err) {
+    sawError = true;
+    lastError = (err as Error)?.message || 'Google Books 검색 오류';
+  }
+
+  const yes24Key = (opts.yes24ApiKey || '').trim();
+  if (yes24Key) {
+    try {
+      const yes24Items = await searchYes24Books(
+        yes24Key,
+        isbn,
+        'BOOK',
+        opts.bookSearchProxyUrl?.trim()
+      );
+      const genre = inferGenreFromItems(yes24Items);
+      if (genre) {
+        const cat = yes24Items.find((i) => (i.categoryName || '').trim())?.categoryName || '';
+        return { status: 'found', categoryName: cat, genre };
+      }
+    } catch (err) {
+      sawError = true;
+      lastError = (err as Error)?.message || '예스24 검색 오류';
+    }
+  }
+
+  if (sawError) return { status: 'error', error: lastError };
+  return { status: 'not_found' };
+}
+
+/**
+ * 장르 자동 보정 대상인지 판단한다.
+ * - 도서(mediaType book)이고 ISBN이 있어야 분류를 다시 조회할 수 있다
+ * - 장르가 비어 있거나, 예전 기본값인 '세계문학'으로 들어간 책만 대상으로 한다
+ *   (사용자가 직접 고른 '한국소설'·'인문' 등 다른 장르는 그대로 유지)
+ */
+export function isGenreFixTarget(book: ReadingBook): boolean {
+  if (getMediaType(book) !== 'book') return false;
+  const genre = String(book.genre || '').trim();
+  if (genre !== '' && genre !== LEGACY_DEFAULT_LITERATURE_GENRE) return false;
+  return Boolean(normalizeIsbn(book.isbn13));
+}
+
+/** 보정 결과로 실제로 바꿀 장르가 있을 때만 패치를 만든다. */
+export function buildGenrePatch(
+  target: Pick<ReadingBook, 'genre'>,
+  outcome: GenreLookupOutcome
+): Partial<ReadingBook> | null {
+  if (outcome.status !== 'found') return null;
+  const current = String(target.genre || '').trim();
+  if (!outcome.genre || outcome.genre === current) return null;
+  return { genre: outcome.genre };
 }

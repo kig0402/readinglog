@@ -71,7 +71,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
   const [publisher, setPublisher] = useState('');
-  const [genre, setGenre] = useState('세계문학');
+  const [genre, setGenre] = useState('');
   const [type, setType] = useState<BookType>('literature');
   const [isShortStoryCollection, setIsShortStoryCollection] = useState(false);
   const [coverUrl, setCoverUrl] = useState('');
@@ -102,7 +102,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
     setTitle('');
     setAuthor('');
     setPublisher('');
-    setGenre('세계문학');
+    setGenre('');
     setType('literature');
     setIsShortStoryCollection(false);
     setCoverUrl('');
@@ -265,7 +265,7 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
       title: title.trim(),
       author: author.trim(),
       publisher: publisher.trim(),
-      genre: genre.trim() || (type === 'literature' ? '세계문학' : '인문'),
+      genre: genre.trim() || (type === 'literature' ? '' : '인문'),
       coverUrl: coverUrl.trim(),
       isbn13: isbn13.trim(),
       totalPages: totalPages ? Math.max(1, Number(totalPages) || 0) : null,
@@ -779,10 +779,11 @@ export const AddBookSheet: React.FC<AddBookSheetProps> = ({
                 장르
               </label>
               <select
-                value={allGenres.includes(genre) ? genre : allGenres[0]}
+                value={allGenres.includes(genre) ? genre : ''}
                 onChange={(e) => setGenre(e.target.value)}
                 className="w-full mt-0.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm"
               >
+                <option value="">장르 미지정</option>
                 {allGenres.map((g) => (
                   <option key={g} value={g}>
                     {g}

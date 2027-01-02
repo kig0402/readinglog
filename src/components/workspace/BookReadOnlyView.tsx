@@ -201,13 +201,16 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
                 {book.title}
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                {book.author || (isBook ? '저자 미상' : '')}
-                {book.author && book.publisher ? ' · ' : ''}
-                {book.publisher || ''}
-                {isBook && book.totalPages ? ` · ${book.totalPages}p` : ''}
-                {!isBook && book.releaseDate ? ` · ${book.releaseDate.slice(0, 4)}` : ''}
-                {mediaType === 'movie' && book.runtimeMinutes ? ` · ${book.runtimeMinutes}분` : ''}
-                {mediaType === 'drama' && book.episodeCount ? ` · ${book.episodeCount}부작` : ''}
+                {[
+                  book.author || (isBook ? '저자 미상' : ''),
+                  book.publisher || '',
+                  isBook && book.totalPages ? `${book.totalPages}p` : '',
+                  !isBook && book.releaseDate ? book.releaseDate.slice(0, 4) : '',
+                  mediaType === 'movie' && book.runtimeMinutes ? `${book.runtimeMinutes}분` : '',
+                  mediaType === 'drama' && book.episodeCount ? `${book.episodeCount}부작` : '',
+                ]
+                  .filter((part) => Boolean(part))
+                  .join(' · ')}
               </p>
 
               {/* Star Rating Row */}

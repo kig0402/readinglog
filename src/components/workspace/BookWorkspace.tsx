@@ -314,13 +314,16 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 {book.title}
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                {book.author || (isBook ? '저자 미상' : '')}
-                {book.author && book.publisher ? ' · ' : ''}
-                {book.publisher || ''}
-                {isBook && book.totalPages ? ` · ${book.totalPages}p` : ''}
-                {!isBook && book.releaseDate ? ` · ${book.releaseDate.slice(0, 4)}` : ''}
-                {mediaType === 'movie' && book.runtimeMinutes ? ` · ${book.runtimeMinutes}분` : ''}
-                {mediaType === 'drama' && book.episodeCount ? ` · ${book.episodeCount}부작` : ''}
+                {[
+                  book.author || (isBook ? '저자 미상' : ''),
+                  book.publisher || '',
+                  isBook && book.totalPages ? `${book.totalPages}p` : '',
+                  !isBook && book.releaseDate ? book.releaseDate.slice(0, 4) : '',
+                  mediaType === 'movie' && book.runtimeMinutes ? `${book.runtimeMinutes}분` : '',
+                  mediaType === 'drama' && book.episodeCount ? `${book.episodeCount}부작` : '',
+                ]
+                  .filter((part) => Boolean(part))
+                  .join(' · ')}
               </p>
 
               <div className="mt-2 flex items-center gap-2 flex-wrap">

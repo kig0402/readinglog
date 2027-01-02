@@ -88,6 +88,13 @@ export interface ReadingBook {
   overview?: string; // TMDB 기본 줄거리 또는 작품 소개
   runtimeMinutes?: number | null; // 영화 상영시간(분)
   tmdbId?: number | null;
+  // 왓챠피디아 평점 JSON 가져오기 연동 (기존 문서 호환을 위해 모두 선택 필드)
+  // - watchaId: 왓챠피디아 콘텐츠 ID (재가져오기 시 중복 매칭 1순위)
+  // - watchaUrl: 왓챠피디아 콘텐츠 주소
+  // - watchaYear: 왓챠피디아 공개 연도 (제목+연도+유형 중복 매칭용)
+  watchaId?: string;
+  watchaUrl?: string;
+  watchaYear?: number;
   seasonCount?: number | null;
   episodeCount?: number | null;
   seasons?: TmdbSeasonSummary[];

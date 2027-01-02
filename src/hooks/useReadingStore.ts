@@ -486,6 +486,9 @@ export function useReadingStore() {
     [user]
   );
 
+  /** 왓챠피디아 평점 JSON 가져오기: 새 작품 추가 + 기존 작품 안전 보강 (북적북적 가져오기와 같은 배치 저장 경로) */
+  const applyWatchaImport = applyBookitImport;
+
   /** 표지 자동 채우기 등: 여러 책의 일부 필드만 패치하고 변경분만 클라우드에 저장 */
   const applyBookPatches = useCallback(
     async (
@@ -568,6 +571,7 @@ export function useReadingStore() {
     updateSettings,
     restoreBackup,
     applyBookitImport,
+    applyWatchaImport,
     applyBookPatches,
     forceSyncCloud,
   };

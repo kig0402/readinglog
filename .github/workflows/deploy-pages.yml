@@ -1,4 +1,4 @@
-name: Deploy ReadingLog to GitHub Pages
+name: Deploy MediaLog to GitHub Pages
 
 on:
   push:

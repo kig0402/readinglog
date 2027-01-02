@@ -46,6 +46,8 @@ interface BookReadOnlyViewProps {
   onToast: (msg: string) => void;
   /** 상단 왓챠피디아 칩: 왓챠피디아 탭(네이티브 오버레이·웹 iframe)으로 해당 작품/검색을 바로 연다 */
   onOpenWatcha: (url: string) => void;
+  /** PC 3단 패널 3열 인라인 표시: 넓은 폭에 맞춰 내용 폭을 넓히고 상단 안전 여백을 뺀다 */
+  wide?: boolean;
 }
 
 export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
@@ -56,6 +58,7 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
   onResumeBook,
   onToast,
   onOpenWatcha,
+  wide = false,
 }) => {
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
   const [castOpen, setCastOpen] = useState(true);
@@ -129,10 +132,18 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
     sortedAiLogs.length > 0;
 
   return (
-    <div className="min-h-full bg-white dark:bg-[#0B0D10] pb-16">
+    <div className={`min-h-full bg-white dark:bg-[#0B0D10] ${wide ? 'pb-10' : 'pb-16'}`}>
       {/* Sticky Top Bar */}
-      <header className="sticky top-0 z-30 pt-safe bg-white/95 dark:bg-[#0B0D10]/95 backdrop-blur-md border-b border-zinc-200/70 dark:border-zinc-800/80">
-        <div className="h-12 px-2.5 flex items-center justify-between gap-2 max-w-lg mx-auto">
+      <header
+        className={`sticky top-0 z-30 ${
+          wide ? '' : 'pt-safe'
+        } bg-white/95 dark:bg-[#0B0D10]/95 backdrop-blur-md border-b border-zinc-200/70 dark:border-zinc-800/80`}
+      >
+        <div
+          className={`h-12 flex items-center justify-between gap-2 ${
+            wide ? 'max-w-4xl mx-auto px-6' : 'max-w-lg mx-auto px-2.5'
+          }`}
+        >
           <button
             type="button"
             onClick={onBack}
@@ -163,7 +174,11 @@ export const BookReadOnlyView: React.FC<BookReadOnlyViewProps> = ({
         </div>
       </header>
 
-      <div className="max-w-lg mx-auto px-2.5 pt-3 space-y-3">
+      <div
+        className={`mx-auto space-y-3 ${
+          wide ? 'max-w-4xl px-6 pt-4' : 'max-w-lg px-2.5 pt-3'
+        }`}
+      >
         {/* Summary Hero (Read-Only) */}
         <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-4 shadow-sm">
           <div className="flex items-start gap-3.5">

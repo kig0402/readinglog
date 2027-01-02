@@ -31,6 +31,10 @@ interface CalendarTabProps {
   books: ReadingBook[];
   onSelectBook: (bookId: string) => void;
   jumpToTodaySignal?: number;
+  /** PC 3단 패널: 지금 3열 상세에 열려 있는 작품 id (목록에서 하이라이트) */
+  selectedBookId?: string | null;
+  /** PC 3단 패널: 지금 목록(선택한 날짜 or 목록 뷰)에 보이는 작품 id 순서를 알려 준다 */
+  onVisibleBooksChange?: (ids: string[]) => void;
 }
 
 type StatusFilter = 'all' | 'completed' | 'in_progress' | 'dropped';
@@ -106,6 +110,8 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
   books,
   onSelectBook,
   jumpToTodaySignal = 0,
+  selectedBookId = null,
+  onVisibleBooksChange,
 }) => {
   const now = new Date();
   const [viewMode, setViewMode] = useState<ViewMode>('calendar');
@@ -419,6 +425,13 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
     });
   }, [filteredBooks]);
 
+  // PC 3단 패널: 지금 2열에 있는 목록(달력 뷰=선택 날짜 기록 / 목록 뷰=전체 기록)의 id 순서를 알린다.
+  useEffect(() => {
+    if (!onVisibleBooksChange) return;
+    const list = viewMode === 'calendar' ? selectedDayBooks : sortedListBooks;
+    onVisibleBooksChange(list.map((b) => b.id));
+  }, [onVisibleBooksChange, viewMode, selectedDayBooks, sortedListBooks]);
+
   const activeFilterCount =
     (statusFilter !== 'all' ? 1 : 0) +
     (genreFilter !== 'all' ? 1 : 0) +
@@ -559,13 +572,20 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
     const isCompleted = book.status === 'completed';
     const isDropped = book.status === 'dropped';
     const completedDays = isCompleted ? diffDaysInclusive(book.startDate, book.endDate) : null;
+    const isSelected = selectedBookId === book.id;
 
     return (
       <button
         key={book.id}
         type="button"
         onClick={() => onSelectBook(book.id)}
-        className="w-full text-left p-3 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center gap-3 active:scale-[0.99] transition"
+        aria-current={isSelected ? 'true' : undefined}
+        data-selected={isSelected ? 'true' : undefined}
+        className={`w-full text-left p-3 rounded-2xl bg-white dark:bg-zinc-900 border flex items-center gap-3 active:scale-[0.99] transition ${
+          isSelected
+            ? 'border-zinc-900 dark:border-zinc-100 ring-2 ring-zinc-900/75 dark:ring-zinc-100/75'
+            : 'border-zinc-200/80 dark:border-zinc-800'
+        }`}
       >
         <BookCover
           coverUrl={book.coverUrl}

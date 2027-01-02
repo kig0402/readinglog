@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Filter,
@@ -151,10 +152,39 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
   const [titleQuery, setTitleQuery] = useState<string>('');
   const [showFilters, setShowFilters] = useState(false);
 
+  // 연·월 선택 팝업 (상단 '2027년 1월' 제목 클릭 시 열림)
+  const [ymPickerOpen, setYmPickerOpen] = useState(false);
+  const [pickerYear, setPickerYear] = useState(year);
+
   // Swipe back closes the filter panel first and then returns from list view
   // to the calendar view before leaving the calendar tab.
   useBackLayer(showFilters, () => setShowFilters(false));
   useBackLayer(viewMode === 'list', () => setViewMode('calendar'));
+  useBackLayer(ymPickerOpen, () => setYmPickerOpen(false));
+
+  // ESC로 연·월 선택 팝업 닫기
+  useEffect(() => {
+    if (!ymPickerOpen) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setYmPickerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ymPickerOpen]);
+
+  // 달력에 기록이 있는 달(완료·하차 기록일 기준)을 연·월별로 집계 — 팝업의 달별 건수 표시용
+  const monthRecordCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const b of books) {
+      if (b.status !== 'completed' && b.status !== 'dropped') continue;
+      const dateStr =
+        b.status === 'completed' ? b.endDate || b.startDate : b.droppedDate || b.startDate;
+      if (!dateStr || dateStr.length < 7) continue;
+      const key = dateStr.slice(0, 7);
+      map[key] = (map[key] || 0) + 1;
+    }
+    return map;
+  }, [books]);
 
   // Distinct genres & authors for filter dropdowns
   const availableGenres = useMemo(
@@ -424,6 +454,26 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
     setYear(t.getFullYear());
     setMonth(t.getMonth());
     setSelectedDate(todayDateKey());
+  };
+
+  const openYmPicker = () => {
+    setPickerYear(year);
+    setYmPickerOpen(true);
+  };
+
+  // 팝업에서 고른 연·월로 달력 패널을 바로 이동한다(스와이프 애니메이션 없이 즉시 교체).
+  const selectMonthFromPicker = (nextMonth: number) => {
+    setIsAnimating(false);
+    setSnapTarget('center');
+    setDragPx(0);
+    setYear(pickerYear);
+    setMonth(nextMonth);
+    setYmPickerOpen(false);
+  };
+
+  const selectTodayFromPicker = () => {
+    setYmPickerOpen(false);
+    jumpToToday();
   };
 
   // Touch handlers for silky-smooth 3-panel swipe
@@ -729,15 +779,26 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
                 <ChevronLeft className="w-5 h-5" />
               </button>
 
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-extrabold text-zinc-900 dark:text-zinc-100 tabular-nums">
-                  {year}년 {month + 1}월
-                </h3>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <button
+                  type="button"
+                  data-testid="calendar-ym-trigger"
+                  onClick={openYmPicker}
+                  aria-haspopup="dialog"
+                  aria-expanded={ymPickerOpen}
+                  aria-label={`연·월 선택 — 현재 ${year}년 ${month + 1}월`}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 -ml-1 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-95 transition"
+                >
+                  <span className="text-base font-extrabold text-zinc-900 dark:text-zinc-100 tabular-nums whitespace-nowrap">
+                    {year}년 {month + 1}월
+                  </span>
+                  <ChevronDown className="w-4 h-4 text-zinc-500 dark:text-zinc-400 shrink-0" />
+                </button>
                 {!isCurrentMonthToday && (
                   <button
                     type="button"
                     onClick={jumpToToday}
-                    className="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-[11px] font-bold"
+                    className="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-[11px] font-bold shrink-0"
                   >
                     오늘
                   </button>
@@ -1044,6 +1105,121 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
           ) : (
             sortedListBooks.map(renderBookRecordCard)
           )}
+        </div>
+      )}
+
+      {/* 연·월 선택 팝업 (상단 'YYYY년 M월' 클릭) */}
+      {ymPickerOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] animate-fade-in flex items-center justify-center p-4"
+          onClick={() => setYmPickerOpen(false)}
+          data-testid="calendar-ym-picker-backdrop"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="연·월 선택"
+            data-testid="calendar-ym-picker"
+            className="w-full max-w-[340px] rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl p-4 space-y-3.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-zinc-900 dark:text-zinc-100">
+                연·월 선택
+              </h3>
+              <button
+                type="button"
+                data-testid="calendar-ym-close"
+                aria-label="연·월 선택 닫기"
+                onClick={() => setYmPickerOpen(false)}
+                className="p-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 active:scale-95 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* 연도 이동 */}
+            <div className="flex items-center justify-between gap-2 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-1.5">
+              <button
+                type="button"
+                data-testid="calendar-ym-prev-year"
+                aria-label="이전 해"
+                disabled={pickerYear <= 1900}
+                onClick={() => setPickerYear((y) => Math.max(1900, y - 1))}
+                className="p-2 rounded-xl text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 active:scale-95 transition disabled:opacity-30"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <span
+                data-testid="calendar-ym-year"
+                className="text-base font-extrabold text-zinc-900 dark:text-zinc-100 tabular-nums"
+              >
+                {pickerYear}년
+              </span>
+              <button
+                type="button"
+                data-testid="calendar-ym-next-year"
+                aria-label="다음 해"
+                disabled={pickerYear >= 2100}
+                onClick={() => setPickerYear((y) => Math.min(2100, y + 1))}
+                className="p-2 rounded-xl text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 active:scale-95 transition disabled:opacity-30"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* 1월~12월 그리드 */}
+            <div className="grid grid-cols-4 gap-1.5">
+              {Array.from({ length: 12 }, (_, m) => {
+                const count = monthRecordCounts[`${pickerYear}-${String(m + 1).padStart(2, '0')}`] || 0;
+                const active = pickerYear === year && m === month;
+                const isThisMonth = pickerYear === now.getFullYear() && m === now.getMonth();
+                return (
+                  <button
+                    key={`ym-${m + 1}`}
+                    type="button"
+                    data-testid={`calendar-ym-month-${m + 1}`}
+                    aria-pressed={active}
+                    aria-label={`${pickerYear}년 ${m + 1}월${count > 0 ? ` · 기록 ${count}건` : ''}`}
+                    onClick={() => selectMonthFromPicker(m)}
+                    className={`relative h-14 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-0.5 transition active:scale-95 ${
+                      active
+                        ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                        : isThisMonth
+                          ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    <span className="leading-none">{m + 1}월</span>
+                    {count > 0 && (
+                      <span
+                        data-testid={`calendar-ym-month-count-${m + 1}`}
+                        className={`text-[10px] font-bold tabular-nums leading-none ${
+                          active
+                            ? 'text-white/85 dark:text-zinc-900/80'
+                            : 'text-emerald-600 dark:text-emerald-400'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[10px] text-zinc-400 dark:text-zinc-500 leading-snug">
+              작은 숫자는 그 달에 완료·하차한 기록 수예요.
+            </p>
+
+            <button
+              type="button"
+              data-testid="calendar-ym-today"
+              onClick={selectTodayFromPicker}
+              className="w-full py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900 text-xs font-bold active:scale-[0.99] transition"
+            >
+              오늘로 이동 ({now.getFullYear()}년 {now.getMonth() + 1}월)
+            </button>
+          </div>
         </div>
       )}
     </div>

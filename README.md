@@ -1,10 +1,10 @@
-# 독서로그 (ReadingLog)
+# 미디어로그 (MediaLog)
 
 삼성 갤럭시 S25 화면 비율과 한 손 조작에 최적화된 개인 맞춤형 독서 관리 앱입니다.
 
 ## 고정 주소 및 패키지 정보
-- **웹 앱(고정 URL):** https://kig0402.github.io/readinglog/
-- **최신 Android APK (고정 다운로드 URL):** https://github.com/kig0402/readinglog/releases/download/latest-apk/readinglog.apk
+- **웹 앱(고정 URL):** https://kig0402.github.io/medialog/
+- **최신 Android APK (고정 다운로드 URL):** https://github.com/kig0402/medialog/releases/download/latest-apk/medialog.apk
 - **Android 패키지명(`applicationId`):** `com.ilgu.readinglog`
 - **업데이트 방식:** 고정 릴리스 서명키 + 빌드별 `versionCode` 자동 증가 (기존 앱 삭제 없이 덮어쓰기 업데이트 가능)
 

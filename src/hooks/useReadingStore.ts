@@ -18,6 +18,7 @@ import {
   syncAllReadingDataCloud,
   upsertAiLogCloud,
   upsertBookCloud,
+  upsertBooksCloud,
 } from '../services/firebase';
 import { normalizeBook, todayDateKey } from '../utils/readingUtils';
 
@@ -438,6 +439,96 @@ export function useReadingStore() {
     [user]
   );
 
+  /** 북적북적 CSV 가져오기: 새 책 추가 + 기존 책 안전 보강을 한 번에 반영하고 변경분만 클라우드에 저장 */
+  const applyBookitImport = useCallback(
+    async (
+      newBooks: ReadingBook[],
+      updates: Array<{ bookId: string; patch: Partial<ReadingBook> }>
+    ): Promise<{ added: number; enhanced: number; cloudSynced: boolean; cloudError: string }> => {
+      const now = Date.now();
+      const additions = newBooks.map((b) =>
+        normalizeBook({ ...b, createdAt: b.createdAt || now, updatedAt: now })
+      );
+      const patchMap = new Map<string, Partial<ReadingBook>>();
+      updates.forEach((u) => {
+        patchMap.set(u.bookId, { ...(patchMap.get(u.bookId) || {}), ...u.patch });
+      });
+      const changed: ReadingBook[] = [];
+      const nextBooks: ReadingBook[] = [
+        ...additions,
+        ...booksRef.current.map((b) => {
+          const patch = patchMap.get(b.id);
+          if (!patch) return b;
+          const updated = normalizeBook({ ...b, ...patch, updatedAt: now });
+          changed.push(updated);
+          return updated;
+        }),
+      ];
+      booksRef.current = nextBooks;
+      setBooks(nextBooks);
+
+      let cloudSynced = true;
+      let cloudError = '';
+      if (user) {
+        setSyncStatus('syncing');
+        try {
+          await upsertBooksCloud(user.uid, [...additions, ...changed]);
+          setSyncStatus('synced');
+        } catch (err) {
+          cloudSynced = false;
+          cloudError = (err as Error).message || '클라우드 동기화 오류';
+          setSyncStatus('error');
+          setSyncError(cloudError);
+        }
+      }
+      return { added: additions.length, enhanced: changed.length, cloudSynced, cloudError };
+    },
+    [user]
+  );
+
+  /** 표지 자동 채우기 등: 여러 책의 일부 필드만 패치하고 변경분만 클라우드에 저장 */
+  const applyBookPatches = useCallback(
+    async (
+      patches: Array<{ bookId: string; patch: Partial<ReadingBook> }>
+    ): Promise<{ updated: number; cloudSynced: boolean; cloudError: string }> => {
+      if (patches.length === 0) return { updated: 0, cloudSynced: true, cloudError: '' };
+      const now = Date.now();
+      const patchMap = new Map<string, Partial<ReadingBook>>();
+      patches.forEach((p) => {
+        patchMap.set(p.bookId, { ...(patchMap.get(p.bookId) || {}), ...p.patch });
+      });
+      const changed: ReadingBook[] = [];
+      const nextBooks = booksRef.current.map((b) => {
+        const patch = patchMap.get(b.id);
+        if (!patch) return b;
+        const updated = normalizeBook({ ...b, ...patch, updatedAt: now });
+        changed.push(updated);
+        return updated;
+      });
+      if (changed.length > 0) {
+        booksRef.current = nextBooks;
+        setBooks(nextBooks);
+      }
+
+      let cloudSynced = true;
+      let cloudError = '';
+      if (user && changed.length > 0) {
+        setSyncStatus('syncing');
+        try {
+          await upsertBooksCloud(user.uid, changed);
+          setSyncStatus('synced');
+        } catch (err) {
+          cloudSynced = false;
+          cloudError = (err as Error).message || '클라우드 동기화 오류';
+          setSyncStatus('error');
+          setSyncError(cloudError);
+        }
+      }
+      return { updated: changed.length, cloudSynced, cloudError };
+    },
+    [user]
+  );
+
   const forceSyncCloud = useCallback(async () => {
     if (!user) return;
     setSyncStatus('syncing');
@@ -476,6 +567,8 @@ export function useReadingStore() {
     deleteAiLog,
     updateSettings,
     restoreBackup,
+    applyBookitImport,
+    applyBookPatches,
     forceSyncCloud,
   };
 }

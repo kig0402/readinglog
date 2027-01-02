@@ -698,6 +698,8 @@ export default function App() {
         aiLogs={store.aiLogs}
         onUpdateSettings={store.updateSettings}
         onRestoreBackup={store.restoreBackup}
+        onApplyBookitImport={store.applyBookitImport}
+        onApplyBookPatches={store.applyBookPatches}
         onForceSync={store.forceSyncCloud}
         onToast={showToast}
         autoBackup={autoBackup}

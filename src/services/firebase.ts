@@ -128,6 +128,26 @@ export async function upsertBookCloud(uid: string, book: ReadingBook): Promise<v
   });
 }
 
+// 여러 도서를 Firestore 쓰기 배치(최대 400개씩)로 한 번에 저장한다. (CSV 가져오기·표지 일괄 채우기용)
+export async function upsertBooksCloud(uid: string, books: ReadingBook[]): Promise<void> {
+  if (!uid) return;
+  const { db } = initFirebaseServices();
+  const now = Date.now();
+  const list = books.filter((b) => b && b.id);
+  for (let i = 0; i < list.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const book of list.slice(i, i + 400)) {
+      const ref = doc(db, 'haru_users', uid, 'reading_books', book.id);
+      batch.set(
+        ref,
+        stripUndefined({ ...book, updatedAt: book.updatedAt || now }) as Record<string, unknown>,
+        { merge: true }
+      );
+    }
+    await batch.commit();
+  }
+}
+
 export async function deleteBookCloud(uid: string, bookId: string): Promise<void> {
   if (!uid || !bookId) return;
   const { db } = initFirebaseServices();
